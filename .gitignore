@@ -1,0 +1,49 @@
+# Secrets and environment
+.env
+.env.*
+!.env.example
+
+# Java and Maven
+target/
+*.class
+*.jar
+*.war
+
+# Node
+node_modules/
+dist/
+coverage/
+.vite/
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Docker
+.docker/
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
