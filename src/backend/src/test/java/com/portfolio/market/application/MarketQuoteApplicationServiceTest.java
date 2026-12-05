@@ -241,6 +241,85 @@ class MarketQuoteApplicationServiceTest {
                 () -> service.getLatestQuote("BOND-001"));
     }
 
+       @Test
+    void shouldRetrieveQuoteAtOrBeforeHistoricalTimestamp() {
+        Instant asOf = Instant.parse("2026-12-02T12:00:00Z");
+        MarketQuoteEntity entity = mockQuoteEntity();
+
+        when(instrumentRepository.findByInstrumentCode("BOND-001"))
+                .thenReturn(Optional.of(instrument));
+        stubInstrumentWithCode();
+
+        when(quoteRepository
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrumentId,
+                        asOf
+                ))
+                .thenReturn(Optional.of(entity));
+
+        var result = service.getQuoteAtOrBefore("BOND-001", asOf);
+
+        assertEquals("BOND-001", result.instrumentCode());
+        assertEquals(entity.getId(), result.id());
+        assertEquals(entity.getObservedAt(), result.observedAt());
+
+        verify(quoteRepository)
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrumentId,
+                        asOf
+                );
+    }
+
+    @Test
+    void shouldThrowWhenNoQuoteExistsAtOrBeforeHistoricalTimestamp() {
+        Instant asOf = Instant.parse("2026-12-01T09:00:00Z");
+
+        when(instrumentRepository.findByInstrumentCode("BOND-001"))
+                .thenReturn(Optional.of(instrument));
+        stubInstrumentId();
+
+        when(quoteRepository
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrumentId,
+                        asOf
+                ))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                MarketQuoteNotFoundException.class,
+                () -> service.getQuoteAtOrBefore("BOND-001", asOf)
+        );
+    }
+
+    @Test
+    void shouldRejectNullHistoricalTimestamp() {
+        assertThrows(
+                NullPointerException.class,
+                () -> service.getQuoteAtOrBefore("BOND-001", null)
+        );
+
+        verifyNoInteractions(instrumentRepository, quoteRepository);
+    }
+
+    @Test
+    void shouldThrowWhenHistoricalQuoteInstrumentDoesNotExist() {
+        Instant asOf = Instant.parse("2026-12-02T12:00:00Z");
+
+        when(instrumentRepository.findByInstrumentCode("UNKNOWN"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                InstrumentNotFoundException.class,
+                () -> service.getQuoteAtOrBefore("UNKNOWN", asOf)
+        );
+
+        verify(quoteRepository, never())
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        any(UUID.class),
+                        any(Instant.class)
+                );
+    }
+
     @Test
     void shouldRetrieveQuoteHistory() {
         MarketQuoteEntity first = mockQuoteEntity();

@@ -1,0 +1,7 @@
+{
+    "initialCashBalance":  1000000,
+    "portfolioCode":  "DEMO-PORTFOLIO-001",
+    "name":  "Demo Conservative Portfolio",
+    "clientId":  "3fd45c97-e159-447b-8e2a-31cb4c60328d",
+    "baseCurrency":  "INR"
+}

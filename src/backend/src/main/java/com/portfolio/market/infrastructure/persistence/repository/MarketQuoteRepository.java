@@ -28,4 +28,8 @@ public interface MarketQuoteRepository
     Optional<MarketQuoteEntity> findFirstByInstrumentIdOrderByObservedAtDesc(
             UUID instrumentId
     );
+    Optional<MarketQuoteEntity> findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+            UUID instrumentId,
+            Instant asOf
+    );
 }

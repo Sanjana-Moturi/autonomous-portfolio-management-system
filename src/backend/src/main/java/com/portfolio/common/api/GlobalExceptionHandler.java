@@ -12,12 +12,14 @@ import com.portfolio.market.domain.exception.MarketQuoteNotFoundException;
 import com.portfolio.portfolio.domain.exception.InsufficientPortfolioCashException;
 import com.portfolio.portfolio.domain.exception.PortfolioNotFoundException;
 import com.portfolio.portfolio.domain.exception.DuplicatePortfolioCodeException;
+import com.portfolio.trading.application.exception.IdempotencyConflictException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -129,6 +131,16 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(),
                 Map.of());
     }
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdempotencyConflict(
+            IdempotencyConflictException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                exception.getMessage(),
+                request.getRequestURI(),
+                Map.of());
+    }
     @ExceptionHandler(InsufficientPortfolioCashException.class)
     public ResponseEntity<ApiErrorResponse> handleInsufficientPortfolioCash(
             InsufficientPortfolioCashException exception,
@@ -190,6 +202,16 @@ public class GlobalExceptionHandler {
                 Map.of());
     }
 
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingRequestHeader(
+            MissingRequestHeaderException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Required request header '" + exception.getHeaderName() + "' is missing",
+                request.getRequestURI(),
+                Map.of());
+    }
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableRequest(
             HttpMessageNotReadableException exception,

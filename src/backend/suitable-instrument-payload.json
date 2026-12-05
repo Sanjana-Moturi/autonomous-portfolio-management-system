@@ -1,0 +1,14 @@
+{
+    "currency":  "INR",
+    "dayCountConvention":  "ACT_365",
+    "couponFrequency":  "SEMIANNUAL",
+    "issuerCode":  "DEMO-ISSUER-002",
+    "issuerName":  "Demo Government Institution",
+    "sector":  "GOVERNMENT",
+    "creditRating":  "AAA",
+    "faceValue":  1000,
+    "couponRate":  7,
+    "instrumentCode":  "DEMO-BOND-002",
+    "maturityDate":  "2027-06-01",
+    "issueDate":  "2024-01-01"
+}

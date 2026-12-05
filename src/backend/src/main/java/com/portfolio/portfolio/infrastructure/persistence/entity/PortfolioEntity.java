@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -71,6 +72,22 @@ public class PortfolioEntity {
         return entity;
     }
 
+    public void updateFromDomain(Portfolio portfolio) {
+        Objects.requireNonNull(portfolio, "Portfolio is required");
+
+        if (!id.equals(portfolio.getId())
+                || !portfolioCode.equals(portfolio.getPortfolioCode())
+                || !clientId.equals(portfolio.getClientId())
+                || !baseCurrency.equals(portfolio.getBaseCurrency())) {
+            throw new IllegalArgumentException(
+                    "Portfolio identity and ownership cannot be changed"
+            );
+        }
+
+        this.name = portfolio.getName();
+        this.cashBalance = portfolio.getCashBalance();
+        this.status = portfolio.getStatus();
+    }
     public Portfolio toDomain() {
         return new Portfolio(
                 id,

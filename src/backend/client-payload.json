@@ -1,0 +1,17 @@
+{
+    "maxDrawdownPct":  5,
+    "baseCurrency":  "INR",
+    "investmentHorizonDays":  730,
+    "maxSectorExposurePct":  40,
+    "clientCode":  "DEMO-CLIENT-001",
+    "displayName":  "Demo Client 001",
+    "investmentObjective":  "CAPITAL_PRESERVATION",
+    "maxSingleIssuerExposurePct":  25,
+    "maxDurationYears":  5,
+    "liquidityReserve":  10000,
+    "riskTolerance":  "CONSERVATIVE",
+    "restrictions":  [
+
+                     ],
+    "minimumCashPct":  20
+}

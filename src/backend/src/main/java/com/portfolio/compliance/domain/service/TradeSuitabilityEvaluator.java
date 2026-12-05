@@ -19,6 +19,8 @@ import java.util.Objects;
 public class TradeSuitabilityEvaluator {
 
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+    private static final int SETTLEMENT_SCALE = 4;
+    private static final int CALCULATION_SCALE = 8;
 
     public List<ComplianceViolation> evaluate(
             TradeProposal proposal,
@@ -69,7 +71,8 @@ public class TradeSuitabilityEvaluator {
         }
 
         long remainingDays = ChronoUnit.DAYS.between(
-                context.evaluationDate(), context.maturityDate());
+                context.evaluationDate(),
+                context.maturityDate());
 
         if (remainingDays <= 0) {
             violations.add(new ComplianceViolation(
@@ -81,28 +84,129 @@ public class TradeSuitabilityEvaluator {
                     "Instrument maturity exceeds the client's investment horizon"));
         }
 
+        BigDecimal settlementValue = proposal.quantity()
+                .multiply(context.faceValue())
+                .multiply(proposal.proposedPrice()
+                        .add(context.accruedInterest()))
+                .divide(ONE_HUNDRED, SETTLEMENT_SCALE, RoundingMode.HALF_UP);
+
         if (proposal.side() == TradeSide.BUY) {
-            BigDecimal settlementValue = proposal.quantity()
-                    .multiply(context.faceValue())
-                    .multiply(proposal.proposedPrice()
-                            .add(context.accruedInterest()))
-                    .divide(ONE_HUNDRED, 8, RoundingMode.HALF_UP);
-
-            if (settlementValue.compareTo(context.availableCash()) > 0) {
-                violations.add(new ComplianceViolation(
-                        "INSUFFICIENT_AVAILABLE_CASH",
-                        "Purchase settlement value, including accrued interest, exceeds available portfolio cash"));
-            }
-        }
-
-        if (proposal.side() == TradeSide.SELL
-                && proposal.quantity().compareTo(
-                        context.existingHoldingQuantity()) > 0) {
-            violations.add(new ComplianceViolation(
-                    "INSUFFICIENT_HOLDING_QUANTITY",
-                    "Sell quantity exceeds the existing holding"));
+            evaluateBuy(
+                    proposal,
+                    profile,
+                    context,
+                    settlementValue,
+                    violations);
+        } else {
+            evaluateSell(
+                    proposal,
+                    profile,
+                    context,
+                    settlementValue,
+                    violations);
         }
 
         return List.copyOf(violations);
+    }
+
+    private void evaluateBuy(
+            TradeProposal proposal,
+            ClientSuitabilityProfile profile,
+            TradeSuitabilityContext context,
+            BigDecimal settlementValue,
+            List<ComplianceViolation> violations
+    ) {
+        if (settlementValue.compareTo(context.availableCash()) > 0) {
+            violations.add(new ComplianceViolation(
+                    "INSUFFICIENT_AVAILABLE_CASH",
+                    "Purchase settlement value, including accrued interest, exceeds available portfolio cash"));
+            return;
+        }
+
+        BigDecimal purchaseMarketValue = proposal.quantity()
+                .multiply(context.faceValue())
+                .multiply(proposal.proposedPrice())
+                .divide(ONE_HUNDRED, SETTLEMENT_SCALE, RoundingMode.HALF_UP);
+
+        BigDecimal projectedCash = context.availableCash()
+                .subtract(settlementValue);
+
+        BigDecimal projectedPortfolioValue = context.currentTotalPortfolioValue()
+                .subtract(settlementValue)
+                .add(purchaseMarketValue);
+
+        evaluateProjectedCashConstraints(
+                profile,
+                projectedCash,
+                projectedPortfolioValue,
+                violations);
+    }
+
+    private void evaluateSell(
+            TradeProposal proposal,
+            ClientSuitabilityProfile profile,
+            TradeSuitabilityContext context,
+            BigDecimal settlementValue,
+            List<ComplianceViolation> violations
+    ) {
+        if (proposal.quantity().compareTo(context.existingHoldingQuantity()) > 0) {
+            violations.add(new ComplianceViolation(
+                    "INSUFFICIENT_HOLDING_QUANTITY",
+                    "Sell quantity exceeds the existing holding"));
+            return;
+        }
+
+        BigDecimal soldHoldingMarketValue = context.existingHoldingMarketValue()
+                .multiply(proposal.quantity())
+                .divide(
+                        context.existingHoldingQuantity(),
+                        SETTLEMENT_SCALE,
+                        RoundingMode.HALF_UP);
+
+        BigDecimal projectedCash = context.availableCash()
+                .add(settlementValue);
+
+        BigDecimal projectedPortfolioValue = context.currentTotalPortfolioValue()
+                .add(settlementValue)
+                .subtract(soldHoldingMarketValue);
+
+        evaluateProjectedCashConstraints(
+                profile,
+                projectedCash,
+                projectedPortfolioValue,
+                violations);
+    }
+
+    private void evaluateProjectedCashConstraints(
+            ClientSuitabilityProfile profile,
+            BigDecimal projectedCash,
+            BigDecimal projectedPortfolioValue,
+            List<ComplianceViolation> violations
+    ) {
+        if (projectedCash.compareTo(profile.liquidityReserve()) < 0) {
+            violations.add(new ComplianceViolation(
+                    "LIQUIDITY_RESERVE_BREACH",
+                    "The proposed trade would reduce available cash below the client's required liquidity reserve"));
+        }
+
+        if (projectedPortfolioValue.compareTo(BigDecimal.ZERO) <= 0) {
+            violations.add(new ComplianceViolation(
+                    "INVALID_PROJECTED_PORTFOLIO_VALUE",
+                    "The proposed trade would result in a non-positive portfolio value"));
+            return;
+        }
+
+        BigDecimal projectedCashPercentage = projectedCash
+                .multiply(ONE_HUNDRED)
+                .divide(
+                        projectedPortfolioValue,
+                        CALCULATION_SCALE,
+                        RoundingMode.HALF_UP);
+
+        if (projectedCashPercentage.compareTo(profile.minimumCashPct()) < 0) {
+            violations.add(new ComplianceViolation(
+                    "MINIMUM_CASH_PERCENTAGE_BREACH",
+                    "The proposed trade would reduce the portfolio cash allocation below the client's minimum cash percentage"));
+        }
     }
 }

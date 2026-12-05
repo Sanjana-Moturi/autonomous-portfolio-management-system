@@ -1,0 +1,10 @@
+{
+    "instrumentCode":  "DEMO-BOND-002",
+    "bidPrice":  998,
+    "askPrice":  1002,
+    "source":  "DEMO_MARKET",
+    "observedAt":  "2026-12-05T14:00:00Z",
+    "cleanPrice":  1000,
+    "yieldToMaturity":  7,
+    "accruedInterest":  0
+}

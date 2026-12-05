@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -61,6 +62,20 @@ public class PortfolioHoldingEntity {
         return entity;
     }
 
+    public void updateFromDomain(PortfolioHolding holding) {
+        Objects.requireNonNull(holding, "Portfolio holding is required");
+
+        if (!id.equals(holding.getId())
+                || !portfolioId.equals(holding.getPortfolioId())
+                || !instrumentId.equals(holding.getInstrumentId())) {
+            throw new IllegalArgumentException(
+                    "Holding identity and ownership cannot be changed"
+            );
+        }
+
+        this.quantity = holding.getQuantity();
+        this.averageCostPrice = holding.getAverageCostPrice();
+    }
     public PortfolioHolding toDomain() {
         return new PortfolioHolding(
                 id,

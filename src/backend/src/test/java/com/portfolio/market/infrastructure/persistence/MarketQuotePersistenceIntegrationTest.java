@@ -174,6 +174,92 @@ class MarketQuotePersistenceIntegrationTest {
                 .containsExactly(thirdTime, secondTime, firstTime);
     }
 
+	    @Test
+    void shouldRetrieveLatestQuoteAtOrBeforeHistoricalTimestamp() {
+        FinancialInstrumentEntity instrument =
+                createInstrument("BOND-MARKET-005");
+
+        Instant firstTime = Instant.parse("2026-12-01T09:00:00Z");
+        Instant secondTime = Instant.parse("2026-12-02T09:00:00Z");
+        Instant thirdTime = Instant.parse("2026-12-03T09:00:00Z");
+        Instant asOf = Instant.parse("2026-12-02T12:00:00Z");
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(instrument.getId(), firstTime, "99.50"));
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(instrument.getId(), thirdTime, "101.50"));
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(instrument.getId(), secondTime, "100.50"));
+
+        var historicalQuote = quoteRepository
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrument.getId(),
+                        asOf
+                )
+                .orElseThrow();
+
+        assertThat(historicalQuote.getObservedAt()).isEqualTo(secondTime);
+        assertThat(historicalQuote.getCleanPrice())
+                .isEqualByComparingTo("100.50");
+    }
+
+    @Test
+    void shouldIncludeQuoteObservedExactlyAtHistoricalTimestamp() {
+        FinancialInstrumentEntity instrument =
+                createInstrument("BOND-MARKET-006");
+
+        Instant asOf = Instant.parse("2026-12-02T09:00:00Z");
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(
+                        instrument.getId(),
+                        asOf.minusSeconds(3600),
+                        "99.50"
+                )
+        );
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(instrument.getId(), asOf, "100.50")
+        );
+
+        var historicalQuote = quoteRepository
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrument.getId(),
+                        asOf
+                )
+                .orElseThrow();
+
+        assertThat(historicalQuote.getObservedAt()).isEqualTo(asOf);
+        assertThat(historicalQuote.getCleanPrice())
+                .isEqualByComparingTo("100.50");
+    }
+
+    @Test
+    void shouldReturnEmptyWhenNoQuoteExistsAtOrBeforeHistoricalTimestamp() {
+        FinancialInstrumentEntity instrument =
+                createInstrument("BOND-MARKET-007");
+
+        Instant asOf = Instant.parse("2026-12-01T09:00:00Z");
+
+        quoteRepository.saveAndFlush(
+                createQuoteEntity(
+                        instrument.getId(),
+                        asOf.plusSeconds(3600),
+                        "100.50"
+                )
+        );
+
+        assertThat(
+                quoteRepository
+                        .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                                instrument.getId(),
+                                asOf
+                        )
+        ).isEmpty();
+    }
+
     @Test
     void shouldEnforceUniqueInstrumentAndTimestampAtDatabaseLevel() {
         FinancialInstrumentEntity instrument =

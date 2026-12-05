@@ -26,6 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.portfolio.risk.application.service.PortfolioValuationService;
+import com.portfolio.risk.domain.model.PortfolioValuation;
+import java.util.List;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -64,6 +67,9 @@ class ComplianceEvaluationServiceTest {
     private MarketQuoteRepository marketQuoteRepository;
 
     @Mock
+    private PortfolioValuationService portfolioValuationService;
+
+    @Mock
     private TradeSuitabilityEvaluator tradeSuitabilityEvaluator;
 
     @Mock
@@ -73,9 +79,8 @@ class ComplianceEvaluationServiceTest {
     private ComplianceDecisionPersistenceService complianceDecisionPersistenceService;
 
     private final Clock fixedClock = Clock.fixed(
-            Instant.parse("2026-12-04T10:00:00Z"),
-            ZoneOffset.UTC
-    );
+                    Instant.parse("2026-12-04T10:00:00Z"),
+                    ZoneOffset.UTC);
 
     private ComplianceEvaluationService service;
 
@@ -86,470 +91,531 @@ class ComplianceEvaluationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ComplianceEvaluationService(
-                portfolioRepository,
-                portfolioHoldingRepository,
-                clientInvestmentProfileRepository,
-                clientRestrictionRepository,
-                financialInstrumentRepository,
-                marketQuoteRepository,
-                tradeSuitabilityEvaluator,
-                clientRestrictionEvaluator,
-                complianceDecisionPersistenceService,
-                fixedClock
-        );
+            service = new ComplianceEvaluationService(
+                            portfolioRepository,
+                            portfolioHoldingRepository,
+                            clientInvestmentProfileRepository,
+                            clientRestrictionRepository,
+                            financialInstrumentRepository,
+                            marketQuoteRepository,
+                            tradeSuitabilityEvaluator,
+                            clientRestrictionEvaluator,
+                            complianceDecisionPersistenceService,
+                            portfolioValuationService,
+                            fixedClock);
+            ;
 
-        org.mockito.Mockito.lenient().when(complianceDecisionPersistenceService.save(
-                org.mockito.ArgumentMatchers.any(TradeProposal.class),
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(ComplianceDecision.class)
-        )).thenAnswer(invocation -> invocation.getArgument(2));
+            org.mockito.Mockito.lenient().when(complianceDecisionPersistenceService.save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class)))
+                            .thenAnswer(invocation -> invocation.getArgument(2));
 
-        portfolioId = UUID.randomUUID();
-        clientId = UUID.randomUUID();
-        instrumentId = UUID.randomUUID();
+            portfolioId = UUID.randomUUID();
+            clientId = UUID.randomUUID();
+            instrumentId = UUID.randomUUID();
 
-        proposal = new TradeProposal(
-                portfolioId,
-                instrumentId,
-                TradeSide.BUY,
-                new BigDecimal("2"),
-                new BigDecimal("98.50")
-        );
+            proposal = new TradeProposal(
+                            portfolioId,
+                            instrumentId,
+                            TradeSide.BUY,
+                            new BigDecimal("2"),
+                            new BigDecimal("98.50"));
     }
 
     @Test
     void shouldRejectNullTradeProposal() {
-        assertThatThrownBy(() -> service.evaluate(null))
-                .isInstanceOf(NullPointerException.class)
-                .hasMessage("Trade proposal is required");
+            assertThatThrownBy(() -> service.evaluate(null))
+                            .isInstanceOf(NullPointerException.class)
+                            .hasMessage("Trade proposal is required");
     }
 
     @Test
     void shouldFailClosedWhenPortfolioDoesNotExist() {
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.empty());
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.evaluate(proposal))
-                .isInstanceOf(ComplianceEvaluationException.class)
-                .hasMessageContaining("Portfolio does not exist");
+            assertThatThrownBy(() -> service.evaluate(proposal))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("Portfolio does not exist");
 
-        verify(clientInvestmentProfileRepository, never()).findById(org.mockito.ArgumentMatchers.any());
-        verify(financialInstrumentRepository, never()).findById(org.mockito.ArgumentMatchers.any());
-        verify(tradeSuitabilityEvaluator, never()).evaluate(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        verify(complianceDecisionPersistenceService, never()).save(
-                org.mockito.ArgumentMatchers.any(TradeProposal.class),
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(ComplianceDecision.class)
-        );
+            verify(clientInvestmentProfileRepository, never()).findById(org.mockito.ArgumentMatchers.any());
+            verify(financialInstrumentRepository, never()).findById(org.mockito.ArgumentMatchers.any());
+            verify(tradeSuitabilityEvaluator, never()).evaluate(org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
     }
 
     @Test
     void shouldFailClosedWhenClientProfileDoesNotExist() {
-        PortfolioEntity portfolio = org.mockito.Mockito.mock(
-                PortfolioEntity.class
-        );
+            PortfolioEntity portfolio = org.mockito.Mockito.mock(
+                            PortfolioEntity.class);
 
-        when(portfolio.getClientId()).thenReturn(clientId);
+            when(portfolio.getClientId()).thenReturn(clientId);
 
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.of(portfolio));
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.of(portfolio));
 
-        when(clientInvestmentProfileRepository.findById(clientId))
-                .thenReturn(Optional.empty());
+            when(clientInvestmentProfileRepository.findById(clientId))
+                            .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.evaluate(proposal))
-                .isInstanceOf(ComplianceEvaluationException.class)
-                .hasMessageContaining("Client suitability profile is missing");
+            assertThatThrownBy(() -> service.evaluate(proposal))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("Client suitability profile is missing");
 
-        verify(financialInstrumentRepository, never()).findById(org.mockito.ArgumentMatchers.any());
-        verify(tradeSuitabilityEvaluator, never()).evaluate(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-        verify(complianceDecisionPersistenceService, never()).save(
-                org.mockito.ArgumentMatchers.any(TradeProposal.class),
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(ComplianceDecision.class)
-        );
+            verify(financialInstrumentRepository, never()).findById(org.mockito.ArgumentMatchers.any());
+            verify(tradeSuitabilityEvaluator, never()).evaluate(org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
     }
 
     @Test
     void shouldApproveSuitableBuyWhenNoRestrictionsExist() {
-        PortfolioEntity portfolio = org.mockito.Mockito.mock(
-                PortfolioEntity.class
-        );
-        ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
-                ClientInvestmentProfileEntity.class
-        );
-        FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
-                FinancialInstrumentEntity.class
-        );
-        MarketQuoteEntity quote = org.mockito.Mockito.mock(
-                MarketQuoteEntity.class
-        );
+            PortfolioEntity portfolio = org.mockito.Mockito.mock(
+                            PortfolioEntity.class);
+            ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
+                            ClientInvestmentProfileEntity.class);
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
+            MarketQuoteEntity quote = org.mockito.Mockito.mock(
+                            MarketQuoteEntity.class);
 
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.of(portfolio));
-        when(portfolio.getId()).thenReturn(portfolioId);
-        when(portfolio.getClientId()).thenReturn(clientId);
-        when(portfolio.getStatus()).thenReturn(
-                com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE
-        );
-        when(portfolio.getBaseCurrency()).thenReturn("INR");
-        when(portfolio.getCashBalance()).thenReturn(
-                new BigDecimal("100000")
-        );
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.of(portfolio));
+            when(portfolio.getId()).thenReturn(portfolioId);
+            when(portfolio.getClientId()).thenReturn(clientId);
+            when(portfolio.getStatus()).thenReturn(
+                            com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE);
+            when(portfolio.getBaseCurrency()).thenReturn("INR");
+            when(portfolio.getCashBalance()).thenReturn(
+                            new BigDecimal("100000"));
 
-        when(clientInvestmentProfileRepository.findById(clientId))
-                .thenReturn(Optional.of(profile));
-        when(profile.getClientId()).thenReturn(clientId);
-        when(profile.getRiskTolerance()).thenReturn(
-                com.portfolio.client.domain.model.RiskTolerance.MODERATE
-        );
-        when(profile.getInvestmentObjective()).thenReturn(
-                com.portfolio.client.domain.model.InvestmentObjective.INCOME
-        );
-        when(profile.getInvestmentHorizonDays()).thenReturn(3650);
-        when(profile.getBaseCurrency()).thenReturn("INR");
-        when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
-        when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxSingleIssuerExposurePct())
-                .thenReturn(new BigDecimal("25"));
-        when(profile.getMaxSectorExposurePct())
-                .thenReturn(new BigDecimal("40"));
-        when(profile.getMaxDurationYears())
-                .thenReturn(new BigDecimal("10"));
+            when(clientInvestmentProfileRepository.findById(clientId))
+                            .thenReturn(Optional.of(profile));
+            when(profile.getClientId()).thenReturn(clientId);
+            when(profile.getRiskTolerance()).thenReturn(
+                            com.portfolio.client.domain.model.RiskTolerance.MODERATE);
+            when(profile.getInvestmentObjective()).thenReturn(
+                            com.portfolio.client.domain.model.InvestmentObjective.INCOME);
+            when(profile.getInvestmentHorizonDays()).thenReturn(3650);
+            when(profile.getBaseCurrency()).thenReturn("INR");
+            when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
+            when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxSingleIssuerExposurePct())
+                            .thenReturn(new BigDecimal("25"));
+            when(profile.getMaxSectorExposurePct())
+                            .thenReturn(new BigDecimal("40"));
+            when(profile.getMaxDurationYears())
+                            .thenReturn(new BigDecimal("10"));
 
-        when(financialInstrumentRepository.findById(instrumentId))
-                .thenReturn(Optional.of(instrument));
-        when(instrument.getId()).thenReturn(instrumentId);
-        when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
-        when(instrument.getIssuerCode()).thenReturn("GOVT");
-        when(instrument.getSector()).thenReturn("GOVERNMENT");
-        when(instrument.getCurrency()).thenReturn("INR");
-        when(instrument.isActive()).thenReturn(true);
-        when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
-        when(instrument.getMaturityDate())
-                .thenReturn(LocalDate.now(fixedClock).plusYears(5));
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
+            when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
+            when(instrument.getIssuerCode()).thenReturn("GOVT");
+            when(instrument.getSector()).thenReturn("GOVERNMENT");
+            when(instrument.getCurrency()).thenReturn("INR");
+            when(instrument.isActive()).thenReturn(true);
+            when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
+            when(instrument.getMaturityDate())
+                            .thenReturn(LocalDate.now(fixedClock).plusYears(5));
 
-        when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.of(quote));
-        when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+            when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+            when(quote.getInstrumentId()).thenReturn(instrumentId);
+	    when(quote.getObservedAt()).thenReturn(
+                Instant.parse("2026-12-04T09:00:00Z"));
 
-        when(portfolioHoldingRepository
-                .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
-                .thenReturn(Optional.empty());
+            when(portfolioHoldingRepository
+                            .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
+                            .thenReturn(Optional.empty());
 
-        when(clientRestrictionRepository.findAllByClient_Id(clientId))
-                .thenReturn(java.util.List.of());
+            when(clientRestrictionRepository.findAllByClient_Id(clientId))
+                            .thenReturn(java.util.List.of());
 
-        when(tradeSuitabilityEvaluator.evaluate(
-                org.mockito.ArgumentMatchers.eq(proposal),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-        )).thenReturn(java.util.List.of());
+            when(tradeSuitabilityEvaluator.evaluate(
+                            org.mockito.ArgumentMatchers.eq(proposal),
+                            org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
 
-        when(clientRestrictionEvaluator.evaluate(
-                org.mockito.ArgumentMatchers.eq(clientId),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any()
-        )).thenReturn(java.util.List.of());
+            when(clientRestrictionEvaluator.evaluate(
+                            org.mockito.ArgumentMatchers.eq(clientId),
+                            org.mockito.ArgumentMatchers.anyList(),
+                            org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
+            stubPortfolioValuation();
+            ComplianceDecision decision = service.evaluate(proposal, quote);
 
-        ComplianceDecision decision = service.evaluate(proposal);
-
-        assertThat(decision.status())
-                .isEqualTo(ComplianceStatus.APPROVED);
-        assertThat(decision.isApproved()).isTrue();
-        assertThat(decision.portfolioId()).isEqualTo(portfolioId);
-        assertThat(decision.evaluatedAt())
-                .isEqualTo(Instant.parse("2026-12-04T10:00:00Z"));
-        verify(complianceDecisionPersistenceService).save(
-                org.mockito.ArgumentMatchers.eq(proposal),
-                org.mockito.ArgumentMatchers.eq(clientId),
-                org.mockito.ArgumentMatchers.eq(decision)
-        );
-        assertThat(decision.violations()).isEmpty();
+            assertThat(decision.status())
+                            .isEqualTo(ComplianceStatus.APPROVED);
+            assertThat(decision.isApproved()).isTrue();
+            assertThat(decision.portfolioId()).isEqualTo(portfolioId);
+            assertThat(decision.evaluatedAt())
+                            .isEqualTo(Instant.parse("2026-12-04T10:00:00Z"));
+            verify(complianceDecisionPersistenceService).save(
+                            org.mockito.ArgumentMatchers.eq(proposal),
+                            org.mockito.ArgumentMatchers.eq(clientId),
+                            org.mockito.ArgumentMatchers.eq(decision));
+            assertThat(decision.violations()).isEmpty();
+            verify(marketQuoteRepository, never()).findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId);
     }
 
     @Test
     void shouldRejectBuyWhenClientRestrictionEvaluatorReturnsViolation() {
-        PortfolioEntity portfolio = org.mockito.Mockito.mock(
-                PortfolioEntity.class
-        );
-        ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
-                ClientInvestmentProfileEntity.class
-        );
-        FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
-                FinancialInstrumentEntity.class
-        );
-        MarketQuoteEntity quote = org.mockito.Mockito.mock(
-                MarketQuoteEntity.class
-        );
+            PortfolioEntity portfolio = org.mockito.Mockito.mock(
+                            PortfolioEntity.class);
+            ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
+                            ClientInvestmentProfileEntity.class);
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
+            MarketQuoteEntity quote = org.mockito.Mockito.mock(
+                            MarketQuoteEntity.class);
 
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.of(portfolio));
-        when(portfolio.getId()).thenReturn(portfolioId);
-        when(portfolio.getClientId()).thenReturn(clientId);
-        when(portfolio.getStatus()).thenReturn(
-                com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE
-        );
-        when(portfolio.getBaseCurrency()).thenReturn("INR");
-        when(portfolio.getCashBalance()).thenReturn(
-                new BigDecimal("100000")
-        );
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.of(portfolio));
+            when(portfolio.getId()).thenReturn(portfolioId);
+            when(portfolio.getClientId()).thenReturn(clientId);
+            when(portfolio.getStatus()).thenReturn(
+                            com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE);
+            when(portfolio.getBaseCurrency()).thenReturn("INR");
+            when(portfolio.getCashBalance()).thenReturn(
+                            new BigDecimal("100000"));
 
-        when(clientInvestmentProfileRepository.findById(clientId))
-                .thenReturn(Optional.of(profile));
-        when(profile.getClientId()).thenReturn(clientId);
-        when(profile.getRiskTolerance()).thenReturn(
-                com.portfolio.client.domain.model.RiskTolerance.MODERATE
-        );
-        when(profile.getInvestmentObjective()).thenReturn(
-                com.portfolio.client.domain.model.InvestmentObjective.INCOME
-        );
-        when(profile.getInvestmentHorizonDays()).thenReturn(3650);
-        when(profile.getBaseCurrency()).thenReturn("INR");
-        when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
-        when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxSingleIssuerExposurePct())
-                .thenReturn(new BigDecimal("25"));
-        when(profile.getMaxSectorExposurePct())
-                .thenReturn(new BigDecimal("40"));
-        when(profile.getMaxDurationYears())
-                .thenReturn(new BigDecimal("10"));
+            when(clientInvestmentProfileRepository.findById(clientId))
+                            .thenReturn(Optional.of(profile));
+            when(profile.getClientId()).thenReturn(clientId);
+            when(profile.getRiskTolerance()).thenReturn(
+                            com.portfolio.client.domain.model.RiskTolerance.MODERATE);
+            when(profile.getInvestmentObjective()).thenReturn(
+                            com.portfolio.client.domain.model.InvestmentObjective.INCOME);
+            when(profile.getInvestmentHorizonDays()).thenReturn(3650);
+            when(profile.getBaseCurrency()).thenReturn("INR");
+            when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
+            when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxSingleIssuerExposurePct())
+                            .thenReturn(new BigDecimal("25"));
+            when(profile.getMaxSectorExposurePct())
+                            .thenReturn(new BigDecimal("40"));
+            when(profile.getMaxDurationYears())
+                            .thenReturn(new BigDecimal("10"));
 
-        when(financialInstrumentRepository.findById(instrumentId))
-                .thenReturn(Optional.of(instrument));
-        when(instrument.getId()).thenReturn(instrumentId);
-        when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
-        when(instrument.getIssuerCode()).thenReturn("GOVT");
-        when(instrument.getSector()).thenReturn("GOVERNMENT");
-        when(instrument.getCurrency()).thenReturn("INR");
-        when(instrument.isActive()).thenReturn(true);
-        when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
-        when(instrument.getMaturityDate())
-                .thenReturn(LocalDate.now(fixedClock).plusYears(5));
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
+            when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
+            when(instrument.getIssuerCode()).thenReturn("GOVT");
+            when(instrument.getSector()).thenReturn("GOVERNMENT");
+            when(instrument.getCurrency()).thenReturn("INR");
+            when(instrument.isActive()).thenReturn(true);
+            when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
+            when(instrument.getMaturityDate())
+                            .thenReturn(LocalDate.now(fixedClock).plusYears(5));
 
-        when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.of(quote));
-        when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+            when(marketQuoteRepository
+                            .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                            .thenReturn(Optional.of(quote));
+            when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+	    when(quote.getObservedAt()).thenReturn(
+                Instant.parse("2026-12-04T09:00:00Z"));
 
-        when(portfolioHoldingRepository
-                .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
-                .thenReturn(Optional.empty());
+            when(portfolioHoldingRepository
+                            .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
+                            .thenReturn(Optional.empty());
 
-        ClientEntity client = new ClientEntity(clientId, "C-TEST", "Test Client");
-        ClientRestrictionEntity restriction = new ClientRestrictionEntity(
-                UUID.randomUUID(), client, RestrictionType.ISSUER, "GOVT");
-        when(clientRestrictionRepository.findAllByClient_Id(clientId))
-                .thenReturn(java.util.List.of(restriction));
+            ClientEntity client = new ClientEntity(clientId, "C-TEST", "Test Client");
+            ClientRestrictionEntity restriction = new ClientRestrictionEntity(
+                            UUID.randomUUID(), client, RestrictionType.ISSUER, "GOVT");
+            when(clientRestrictionRepository.findAllByClient_Id(clientId))
+                            .thenReturn(java.util.List.of(restriction));
 
-        when(tradeSuitabilityEvaluator.evaluate(
-                org.mockito.ArgumentMatchers.eq(proposal),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-        )).thenReturn(java.util.List.of());
+            when(tradeSuitabilityEvaluator.evaluate(
+                            org.mockito.ArgumentMatchers.eq(proposal),
+                            org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
 
-        ComplianceEvaluationService serviceWithRealRestrictionEvaluator = new ComplianceEvaluationService(
-                portfolioRepository,
-                portfolioHoldingRepository,
-                clientInvestmentProfileRepository,
-                clientRestrictionRepository,
-                financialInstrumentRepository,
-                marketQuoteRepository,
-                tradeSuitabilityEvaluator,
-                new ClientRestrictionEvaluator(),
-                complianceDecisionPersistenceService,
-                fixedClock
-        );
+            ComplianceEvaluationService serviceWithRealRestrictionEvaluator = new ComplianceEvaluationService(
+                            portfolioRepository,
+                            portfolioHoldingRepository,
+                            clientInvestmentProfileRepository,
+                            clientRestrictionRepository,
+                            financialInstrumentRepository,
+                            marketQuoteRepository,
+                            tradeSuitabilityEvaluator,
+                            new ClientRestrictionEvaluator(),
+                            complianceDecisionPersistenceService,
+                            portfolioValuationService,
+                            fixedClock);
+            stubPortfolioValuation();
+            ComplianceDecision decision = serviceWithRealRestrictionEvaluator.evaluate(proposal);
 
-        ComplianceDecision decision = serviceWithRealRestrictionEvaluator.evaluate(proposal);
-
-        assertThat(decision.status())
-                .isEqualTo(ComplianceStatus.REJECTED);
-        assertThat(decision.isApproved()).isFalse();
-        assertThat(decision.portfolioId()).isEqualTo(portfolioId);
-        assertThat(decision.violations()).hasSize(1);
-        assertThat(decision.violations().get(0).code())
-                .isEqualTo("RESTRICTED_ISSUER");
-        verify(complianceDecisionPersistenceService).save(
-                org.mockito.ArgumentMatchers.eq(proposal),
-                org.mockito.ArgumentMatchers.eq(clientId),
-                org.mockito.ArgumentMatchers.eq(decision)
-        );
+            assertThat(decision.status())
+                            .isEqualTo(ComplianceStatus.REJECTED);
+            assertThat(decision.isApproved()).isFalse();
+            assertThat(decision.portfolioId()).isEqualTo(portfolioId);
+            assertThat(decision.violations()).hasSize(1);
+            assertThat(decision.violations().get(0).code())
+                            .isEqualTo("RESTRICTED_ISSUER");
+            verify(complianceDecisionPersistenceService).save(
+                            org.mockito.ArgumentMatchers.eq(proposal),
+                            org.mockito.ArgumentMatchers.eq(clientId),
+                            org.mockito.ArgumentMatchers.eq(decision));
     }
 
     @Test
     void shouldRejectBuyWhenSuitabilityEvaluatorReturnsViolation() {
-        PortfolioEntity portfolio = org.mockito.Mockito.mock(
-                PortfolioEntity.class
-        );
-        ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
-                ClientInvestmentProfileEntity.class
-        );
-        FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
-                FinancialInstrumentEntity.class
-        );
-        MarketQuoteEntity quote = org.mockito.Mockito.mock(
-                MarketQuoteEntity.class
-        );
+            PortfolioEntity portfolio = org.mockito.Mockito.mock(
+                            PortfolioEntity.class);
+            ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
+                            ClientInvestmentProfileEntity.class);
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
+            MarketQuoteEntity quote = org.mockito.Mockito.mock(
+                            MarketQuoteEntity.class);
 
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.of(portfolio));
-        when(portfolio.getId()).thenReturn(portfolioId);
-        when(portfolio.getClientId()).thenReturn(clientId);
-        when(portfolio.getStatus()).thenReturn(
-                com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE
-        );
-        when(portfolio.getBaseCurrency()).thenReturn("INR");
-        when(portfolio.getCashBalance()).thenReturn(
-                new BigDecimal("100000")
-        );
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.of(portfolio));
+            when(portfolio.getId()).thenReturn(portfolioId);
+            when(portfolio.getClientId()).thenReturn(clientId);
+            when(portfolio.getStatus()).thenReturn(
+                            com.portfolio.portfolio.domain.model.PortfolioStatus.ACTIVE);
+            when(portfolio.getBaseCurrency()).thenReturn("INR");
+            when(portfolio.getCashBalance()).thenReturn(
+                            new BigDecimal("100000"));
 
-        when(clientInvestmentProfileRepository.findById(clientId))
-                .thenReturn(Optional.of(profile));
-        when(profile.getClientId()).thenReturn(clientId);
-        when(profile.getRiskTolerance()).thenReturn(
-                com.portfolio.client.domain.model.RiskTolerance.MODERATE
-        );
-        when(profile.getInvestmentObjective()).thenReturn(
-                com.portfolio.client.domain.model.InvestmentObjective.INCOME
-        );
-        when(profile.getInvestmentHorizonDays()).thenReturn(3650);
-        when(profile.getBaseCurrency()).thenReturn("INR");
-        when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
-        when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxSingleIssuerExposurePct())
-                .thenReturn(new BigDecimal("25"));
-        when(profile.getMaxSectorExposurePct())
-                .thenReturn(new BigDecimal("40"));
-        when(profile.getMaxDurationYears())
-                .thenReturn(new BigDecimal("10"));
+            when(clientInvestmentProfileRepository.findById(clientId))
+                            .thenReturn(Optional.of(profile));
+            when(profile.getClientId()).thenReturn(clientId);
+            when(profile.getRiskTolerance()).thenReturn(
+                            com.portfolio.client.domain.model.RiskTolerance.MODERATE);
+            when(profile.getInvestmentObjective()).thenReturn(
+                            com.portfolio.client.domain.model.InvestmentObjective.INCOME);
+            when(profile.getInvestmentHorizonDays()).thenReturn(3650);
+            when(profile.getBaseCurrency()).thenReturn("INR");
+            when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
+            when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxSingleIssuerExposurePct())
+                            .thenReturn(new BigDecimal("25"));
+            when(profile.getMaxSectorExposurePct())
+                            .thenReturn(new BigDecimal("40"));
+            when(profile.getMaxDurationYears())
+                            .thenReturn(new BigDecimal("10"));
 
-        when(financialInstrumentRepository.findById(instrumentId))
-                .thenReturn(Optional.of(instrument));
-        when(instrument.getId()).thenReturn(instrumentId);
-        when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
-        when(instrument.getIssuerCode()).thenReturn("GOVT");
-        when(instrument.getSector()).thenReturn("GOVERNMENT");
-        when(instrument.getCurrency()).thenReturn("INR");
-        when(instrument.isActive()).thenReturn(true);
-        when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
-        when(instrument.getMaturityDate())
-                .thenReturn(LocalDate.now(fixedClock).plusYears(5));
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
+            when(instrument.getInstrumentCode()).thenReturn("GOVT-BOND-01");
+            when(instrument.getIssuerCode()).thenReturn("GOVT");
+            when(instrument.getSector()).thenReturn("GOVERNMENT");
+            when(instrument.getCurrency()).thenReturn("INR");
+            when(instrument.isActive()).thenReturn(true);
+            when(instrument.getFaceValue()).thenReturn(new BigDecimal("1000"));
+            when(instrument.getMaturityDate())
+                            .thenReturn(LocalDate.now(fixedClock).plusYears(5));
 
-        when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.of(quote));
-        when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+            when(marketQuoteRepository
+                            .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                            .thenReturn(Optional.of(quote));
+            when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
+	    when(quote.getObservedAt()).thenReturn(
+                Instant.parse("2026-12-04T09:00:00Z"));
 
-        when(portfolioHoldingRepository
-                .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
-                .thenReturn(Optional.empty());
+            when(portfolioHoldingRepository
+                            .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
+                            .thenReturn(Optional.empty());
 
-        when(clientRestrictionRepository.findAllByClient_Id(clientId))
-                .thenReturn(java.util.List.of());
+            when(clientRestrictionRepository.findAllByClient_Id(clientId))
+                            .thenReturn(java.util.List.of());
 
-        when(tradeSuitabilityEvaluator.evaluate(
-                org.mockito.ArgumentMatchers.eq(proposal),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()
-        )).thenReturn(java.util.List.of(new ComplianceViolation("INSUFFICIENT_AVAILABLE_CASH", "Purchase settlement value exceeds available cash")));
+            when(tradeSuitabilityEvaluator.evaluate(
+                            org.mockito.ArgumentMatchers.eq(proposal),
+                            org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any()))
+                            .thenReturn(java.util.List.of(new ComplianceViolation("INSUFFICIENT_AVAILABLE_CASH",
+                                            "Purchase settlement value exceeds available cash")));
 
-        when(clientRestrictionEvaluator.evaluate(
-                org.mockito.ArgumentMatchers.eq(clientId),
-                org.mockito.ArgumentMatchers.anyList(),
-                org.mockito.ArgumentMatchers.any()
-        )).thenReturn(java.util.List.of());
+            when(clientRestrictionEvaluator.evaluate(
+                            org.mockito.ArgumentMatchers.eq(clientId),
+                            org.mockito.ArgumentMatchers.anyList(),
+                            org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
+            stubPortfolioValuation();
+            ComplianceDecision decision = service.evaluate(proposal);
 
-        ComplianceDecision decision = service.evaluate(proposal);
+            assertThat(decision.status())
+                            .isEqualTo(ComplianceStatus.REJECTED);
+            assertThat(decision.isApproved()).isFalse();
+            assertThat(decision.portfolioId()).isEqualTo(portfolioId);
+            assertThat(decision.violations()).hasSize(1);
+            assertThat(decision.violations().get(0).code())
+                            .isEqualTo("INSUFFICIENT_AVAILABLE_CASH");
+    }
 
-        assertThat(decision.status())
-                .isEqualTo(ComplianceStatus.REJECTED);
-        assertThat(decision.isApproved()).isFalse();
-        assertThat(decision.portfolioId()).isEqualTo(portfolioId);
-        assertThat(decision.violations()).hasSize(1);
-        assertThat(decision.violations().get(0).code())
-                .isEqualTo("INSUFFICIENT_AVAILABLE_CASH");
+
+    @Test
+    void shouldRejectSuppliedQuoteForDifferentInstrument() {
+            stubValidPortfolioAndProfile();
+
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
+
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
+
+            MarketQuoteEntity quote = org.mockito.Mockito.mock(
+                            MarketQuoteEntity.class);
+            when(quote.getInstrumentId()).thenReturn(UUID.randomUUID());
+
+            assertThatThrownBy(() -> service.evaluate(proposal, quote))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("different instrument");
+
+            verify(marketQuoteRepository, never())
+                            .findFirstByInstrumentIdOrderByObservedAtDesc(
+                                            org.mockito.ArgumentMatchers.any(UUID.class));
+            verify(portfolioValuationService, never())
+        .valuePortfolio(
+                org.mockito.ArgumentMatchers.any(UUID.class),
+                org.mockito.ArgumentMatchers.any(Instant.class));
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
     }
 
     @Test
+    void shouldFailClosedWhenPortfolioValuationBelongsToDifferentPortfolio() {
+            PortfolioEntity portfolio = stubValidPortfolioAndProfile();
+            when(portfolio.getId()).thenReturn(portfolioId);
+            when(portfolio.getClientId()).thenReturn(clientId);
+
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
+
+            MarketQuoteEntity quote = org.mockito.Mockito.mock(
+                            MarketQuoteEntity.class);
+            when(quote.getInstrumentId()).thenReturn(instrumentId);
+	    when(quote.getObservedAt()).thenReturn(
+                Instant.parse("2026-12-04T09:00:00Z"));
+
+            when(portfolioHoldingRepository
+                            .findByPortfolioIdAndInstrumentId(portfolioId, instrumentId))
+                            .thenReturn(Optional.empty());
+
+
+            when(portfolioValuationService.valuePortfolio(
+                portfolioId,
+                fixedClock.instant()))
+                .thenReturn(new PortfolioValuation(
+                                UUID.randomUUID(),
+                                clientId,
+                                "INR",
+                                new BigDecimal("100000"),
+                                List.of(),
+                                fixedClock.instant()));
+
+            assertThatThrownBy(() -> service.evaluate(proposal, quote))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("Portfolio valuation is inconsistent");
+
+            verify(tradeSuitabilityEvaluator, never()).evaluate(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any());
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
+    }
+    @Test
     void shouldFailClosedWhenInstrumentDoesNotExist() {
-        stubValidPortfolioAndProfile();
+            stubValidPortfolioAndProfile();
 
-        when(financialInstrumentRepository.findById(instrumentId))
-                .thenReturn(Optional.empty());
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.evaluate(proposal))
-                .isInstanceOf(ComplianceEvaluationException.class)
-                .hasMessageContaining("Financial instrument does not exist");
-        verify(complianceDecisionPersistenceService, never()).save(
-                org.mockito.ArgumentMatchers.any(TradeProposal.class),
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(ComplianceDecision.class)
-        );
+            assertThatThrownBy(() -> service.evaluate(proposal))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("Financial instrument does not exist");
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
     }
 
     @Test
     void shouldFailClosedWhenMarketQuoteDoesNotExist() {
-        stubValidPortfolioAndProfile();
+            stubValidPortfolioAndProfile();
 
-        FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
-                FinancialInstrumentEntity.class
-        );
+            FinancialInstrumentEntity instrument = org.mockito.Mockito.mock(
+                            FinancialInstrumentEntity.class);
 
-        when(financialInstrumentRepository.findById(instrumentId))
-                .thenReturn(Optional.of(instrument));
-        when(instrument.getId()).thenReturn(instrumentId);
+            when(financialInstrumentRepository.findById(instrumentId))
+                            .thenReturn(Optional.of(instrument));
+            when(instrument.getId()).thenReturn(instrumentId);
 
-        when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.empty());
+            when(marketQuoteRepository
+                            .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                            .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.evaluate(proposal))
-                .isInstanceOf(ComplianceEvaluationException.class)
-                .hasMessageContaining("Market quote is missing");
-        verify(complianceDecisionPersistenceService, never()).save(
-                org.mockito.ArgumentMatchers.any(TradeProposal.class),
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(ComplianceDecision.class)
-        );
+            assertThatThrownBy(() -> service.evaluate(proposal))
+                            .isInstanceOf(ComplianceEvaluationException.class)
+                            .hasMessageContaining("Market quote is missing");
+            verify(complianceDecisionPersistenceService, never()).save(
+                            org.mockito.ArgumentMatchers.any(TradeProposal.class),
+                            org.mockito.ArgumentMatchers.any(UUID.class),
+                            org.mockito.ArgumentMatchers.any(ComplianceDecision.class));
     }
 
-    private void stubValidPortfolioAndProfile() {
-        PortfolioEntity portfolio = org.mockito.Mockito.mock(
-                PortfolioEntity.class
-        );
-        ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
-                ClientInvestmentProfileEntity.class
-        );
+    private void stubPortfolioValuation() {
+        when(portfolioValuationService.valuePortfolio(
+                        portfolioId,
+                        fixedClock.instant()))
+                        .thenReturn(new PortfolioValuation(
+                                        portfolioId,
+                                        clientId,
+                                        "INR",
+                                        new BigDecimal("100000"),
+                                        List.of(),
+                                        fixedClock.instant()));
+}
+    private PortfolioEntity stubValidPortfolioAndProfile() {
+            PortfolioEntity portfolio = org.mockito.Mockito.mock(
+                            PortfolioEntity.class);
+            ClientInvestmentProfileEntity profile = org.mockito.Mockito.mock(
+                            ClientInvestmentProfileEntity.class);
 
-        when(portfolioRepository.findById(portfolioId))
-                .thenReturn(Optional.of(portfolio));
-        when(portfolio.getClientId()).thenReturn(clientId);
+            when(portfolioRepository.findById(portfolioId))
+                            .thenReturn(Optional.of(portfolio));
+            when(portfolio.getClientId()).thenReturn(clientId);
 
-        when(clientInvestmentProfileRepository.findById(clientId))
-                .thenReturn(Optional.of(profile));
-        when(profile.getClientId()).thenReturn(clientId);
-        when(profile.getRiskTolerance()).thenReturn(
-                com.portfolio.client.domain.model.RiskTolerance.MODERATE
-        );
-        when(profile.getInvestmentObjective()).thenReturn(
-                com.portfolio.client.domain.model.InvestmentObjective.INCOME
-        );
-        when(profile.getInvestmentHorizonDays()).thenReturn(3650);
-        when(profile.getBaseCurrency()).thenReturn("INR");
-        when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
-        when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
-        when(profile.getMaxSingleIssuerExposurePct())
-                .thenReturn(new BigDecimal("25"));
-        when(profile.getMaxSectorExposurePct())
-                .thenReturn(new BigDecimal("40"));
-        when(profile.getMaxDurationYears())
-                .thenReturn(new BigDecimal("10"));
+            when(clientInvestmentProfileRepository.findById(clientId))
+                            .thenReturn(Optional.of(profile));
+            when(profile.getClientId()).thenReturn(clientId);
+            when(profile.getRiskTolerance()).thenReturn(
+                            com.portfolio.client.domain.model.RiskTolerance.MODERATE);
+            when(profile.getInvestmentObjective()).thenReturn(
+                            com.portfolio.client.domain.model.InvestmentObjective.INCOME);
+            when(profile.getInvestmentHorizonDays()).thenReturn(3650);
+            when(profile.getBaseCurrency()).thenReturn("INR");
+            when(profile.getLiquidityReserve()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxDrawdownPct()).thenReturn(new BigDecimal("20"));
+            when(profile.getMinimumCashPct()).thenReturn(BigDecimal.ZERO);
+            when(profile.getMaxSingleIssuerExposurePct())
+                            .thenReturn(new BigDecimal("25"));
+            when(profile.getMaxSectorExposurePct())
+                            .thenReturn(new BigDecimal("40"));
+            when(profile.getMaxDurationYears())
+                            .thenReturn(new BigDecimal("10"));
+            return portfolio;
     }
 }

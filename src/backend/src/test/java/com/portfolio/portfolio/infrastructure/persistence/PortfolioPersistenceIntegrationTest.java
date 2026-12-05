@@ -66,6 +66,68 @@ class PortfolioPersistenceIntegrationTest {
     private PortfolioHoldingRepository holdingRepository;
 
     @Test
+    void shouldSynchronizePortfolioChangesFromDomain() {
+        ClientEntity client = createClient("CLIENT-PORT-UPDATE");
+        PortfolioEntity entity = savePortfolio(
+                client.getId(), "PORT-UPDATE", new BigDecimal("10000.0000")
+        );
+
+        Portfolio domain = entity.toDomain();
+        domain.deposit(new BigDecimal("2500.0000"));
+
+        entity.updateFromDomain(domain);
+        portfolioRepository.saveAndFlush(entity);
+
+        assertThat(entity.getCashBalance())
+                .isEqualByComparingTo("12500.0000");
+        assertThat(entity.getVersion()).isGreaterThan(0L);
+    }
+
+    @Test
+    void shouldSynchronizeHoldingChangesFromDomain() {
+        ClientEntity client = createClient("CLIENT-HOLDING-UPDATE");
+        PortfolioEntity portfolio = savePortfolio(
+                client.getId(), "PORT-HOLDING-UPDATE", BigDecimal.ZERO
+        );
+        FinancialInstrumentEntity instrument =
+                createInstrument("BOND-HOLDING-UPDATE");
+
+        PortfolioHoldingEntity entity = holdingRepository.saveAndFlush(
+                createHoldingEntity(
+                        portfolio.getId(),
+                        instrument.getId(),
+                        "10",
+                        "100"
+                )
+        );
+
+        PortfolioHolding domain = entity.toDomain();
+        domain.addQuantity(new BigDecimal("5"), new BigDecimal("120"));
+
+        entity.updateFromDomain(domain);
+        holdingRepository.saveAndFlush(entity);
+
+        assertThat(entity.getQuantity()).isEqualByComparingTo("15");
+        assertThat(entity.getAverageCostPrice())
+                .isEqualByComparingTo("106.66666667");
+        assertThat(entity.getVersion()).isGreaterThan(0L);
+    }
+
+    @Test
+    void shouldRetrievePortfolioUsingPessimisticLockQuery() {
+        ClientEntity client = createClient("CLIENT-PORT-LOCK");
+        PortfolioEntity saved = savePortfolio(
+                client.getId(), "PORT-LOCK", new BigDecimal("5000")
+        );
+
+        PortfolioEntity locked = portfolioRepository
+                .findByIdForUpdate(saved.getId())
+                .orElseThrow();
+
+        assertThat(locked.getId()).isEqualTo(saved.getId());
+        assertThat(locked.getCashBalance()).isEqualByComparingTo("5000");
+    }
+    @Test
     void shouldPersistAndRetrievePortfolioWithExactMappings() {
         ClientEntity client = createClient("CLIENT-PORT-001");
 

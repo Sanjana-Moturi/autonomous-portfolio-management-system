@@ -1,309 +1,234 @@
-﻿# Problem 5 – Autonomous Portfolio Management System
+# Autonomous Portfolio Management System
 
-**Candidate Name:** Sanjana Moturi
+## Candidate information
 
-**Institution & Roll Identifier:** VIT Chennai | 23BPS1155
+- **Candidate:** Sanjana Moturi
+- **Institution:** VIT Chennai
+- **Roll number:** 23BPS1155
+- **GitHub repository:** https://github.com/Sanjana-Moturi/autonomous-portfolio-management-system
 
-**GitHub Repository Link:** https://github.com/Sanjana-Moturi/autonomous-portfolio-management-system
+## 1. Solution overview
 
-**Target Commit Hash:** 1c5519e (implementation baseline)
+This submission implements a Java 21 and Spring Boot modular monolith for portfolio management. Its backend covers client and portfolio management, financial instruments, market quotes, portfolio valuation, selected risk assessments, compliance evaluation, trade submission and execution, and synchronous multi-agent simulation orchestration.
 
-## 1. Problem Definition
+The implementation prioritizes transactional trade processing, suitability checks, idempotency, persistence, and test coverage. The simulation framework invokes eight registered agent types in sequence for each simulated day.
 
-Portfolio management requires maintaining client information, investment portfolios, financial instruments, market valuations, risk exposure and compliance checks. Handling these responsibilities independently can lead to inconsistent records, incomplete suitability checks and limited visibility into portfolio-level risk.
+The implementation is a working backend foundation and demonstration, not a claim that every proposed autonomous investment capability is complete.
 
-The objective of this project is to build a backend portfolio management system that organizes these responsibilities into connected modules. It provides APIs and application services for client, portfolio, instrument and market data management, portfolio valuation, risk assessment and trade compliance evaluation.
+## 2. Technology stack
 
-The implementation focuses on:
+| Area | Technology |
+|---|---|
+| Language | Java 21 |
+| Backend framework | Spring Boot 3.5.x |
+| Persistence | Spring Data JPA, Hibernate |
+| Database | PostgreSQL 16 |
+| Database migrations | Flyway |
+| API validation | Jakarta Bean Validation |
+| Application monitoring | Spring Boot Actuator |
+| Testing | JUnit, Mockito, Spring integration tests |
+| Containerization | Docker and Docker Compose |
+| Build | Maven Wrapper |
 
-- Managing clients and their investment profiles.
-- Creating and retrieving portfolios and their holdings.
-- Maintaining financial instrument information.
-- Recording and retrieving market quotes.
-- Valuing portfolios using stored holdings and market quotes.
-- Calculating issuer and sector exposure.
-- Assessing selected portfolio risk metrics against configured limits.
-- Evaluating proposed trades against suitability and client restrictions.
-- Persisting compliance decisions and their associated violations.
+A React/TypeScript frontend is not included in this submission.
 
-The current implementation is a backend foundation. It does not execute trades or connect to a brokerage platform.
+## 3. Backend architecture
 
-## 2. Solution Approach with Use Case
+The backend is organized as a modular monolith. Domain responsibilities are separated into packages for:
 
-The system follows a modular workflow in which each domain is responsible for a specific part of portfolio management.
+- Client management
+- Portfolio management and holdings
+- Financial instruments
+- Market data and quotes
+- Risk assessment
+- Compliance and suitability
+- Trading and execution
+- Agent execution
+- Simulation orchestration
+- Shared configuration and API infrastructure
 
-### Example use case
+Database schema changes are versioned through Flyway migrations V1 through V8.
 
-A portfolio management application needs to evaluate a proposed purchase for a client's portfolio.
+## 4. Implemented capabilities
 
-1. Client information and investment profile are maintained in the client module.
-2. The portfolio and its holdings are managed through the portfolio module.
-3. Instrument details, including issuer, sector, currency and maturity information, are maintained in the instrument module.
-4. Market quote records are stored through the market module.
-5. The compliance evaluation service retrieves the relevant portfolio, client profile, instrument, latest quote and existing holding information.
-6. The trade suitability evaluator checks ownership, active status, currency compatibility, investment horizon and relevant financial constraints.
-7. The client restriction evaluator checks restrictions associated with the issuer, sector and instrument.
-8. The resulting decision and any violations are persisted for retrieval.
+### 4.1 Client and portfolio management
 
-The portfolio valuation workflow retrieves portfolio holdings and their corresponding instruments and latest quotes. It produces position-level valuation data that can be used by the risk assessment module.
+The backend provides APIs to create and retrieve clients and portfolios, update client display names and statuses, and retrieve portfolios belonging to a client.
 
-### Design decisions
+The demonstration dataset contains 50 distinct client accounts and 50 portfolios. Each portfolio is associated with a client.
 
-- A modular monolith was selected to keep the application deployable as one service while maintaining separation between business domains.
-- PostgreSQL provides relational persistence for clients, portfolios, instruments, quotes, risk assessments and compliance decisions.
-- Spring Data JPA and Hibernate are used for persistence operations.
-- Flyway manages database schema changes through versioned migrations.
-- Financial calculations use `BigDecimal` with explicit scale and rounding where required, avoiding ordinary floating-point arithmetic for monetary calculations.
-- Transactional service methods are used where related database operations must be persisted together.
+### 4.2 Instruments and market data
 
-## 3. User Interface Design
+The instrument module supports instrument creation and retrieval. The market module supports quote recording and retrieval of latest and historical quotes.
 
-The submitted repository implements a backend REST API. It does not currently contain a web frontend, dashboard or graphical user interface.
+Market intelligence currently uses available instrument and quote records. No external live market-data provider is connected.
 
-The application exposes REST endpoints that can be consumed by a future frontend or another authorized client.
+### 4.3 Portfolio valuation and risk assessment
 
-Implemented API groups include:
+Portfolio valuation uses persisted holdings and market quotes. It validates instrument status, currency consistency, quote availability, and the requested valuation time.
 
-| Module | API path | Purpose |
-|---|---|---|
-| Client | `/api/v1/clients` | Create and retrieve clients; update display name and status |
-| Portfolio | `/api/v1/portfolios` | Create and retrieve portfolios; retrieve portfolios by client |
-| Instrument | `/api/v1/instruments` | Create and retrieve instruments; list active instruments |
-| Market | `/api/v1/market/quotes` | Record quotes and retrieve latest quote or quote history |
+The implemented risk assessment evaluates selected portfolio exposure and liquidity measures, including:
 
-Compliance evaluation is implemented as an application service. A dedicated externally exposed compliance REST endpoint was not verified in this submission.
+- Cash liquidity percentage
+- Largest issuer exposure
+- Largest sector exposure
 
-A frontend could later provide client views, portfolio summaries, risk visualizations and compliance decision history using these backend capabilities. Those screens are future work and are not claimed as implemented features.
+This is a limited risk assessment implementation. It should not be interpreted as a complete market-risk engine or as evidence that every proposed risk metric is implemented.
 
-## 4. System Architecture & Technical Approach
+### 4.4 Compliance and suitability
 
-### Architecture
+The trade workflow evaluates proposals against client information, investment horizon, client restrictions, instrument information, and market quote conditions.
 
-The application uses a layered, modular Spring Boot architecture.
+Compliance decisions and associated violations are persisted. Rejected proposals do not proceed to execution.
 
-The six main business domains are:
+The suitability workflow includes an investment-horizon check. A demonstration proposal involving an instrument maturing beyond the client's investment horizon was rejected with an `INVESTMENT_HORIZON_MISMATCH` violation.
 
-- **Client:** Client records, investment profiles and restrictions.
-- **Portfolio:** Portfolio information, holdings and valuation.
-- **Instrument:** Financial instrument information and attributes.
-- **Market:** Stored market quote records and quote history.
-- **Risk:** Portfolio exposure calculations and risk assessment.
-- **Compliance:** Trade suitability evaluation, restriction checks and decision persistence.
+### 4.5 Trade submission and execution
 
-The application separates REST controllers, application services, domain logic, repositories and persistence entities.
+The trade API is exposed through:
 
-### Technology stack
+`POST /api/v1/trades`
 
-- Java 21
-- Spring Boot 3.5.16
-- Maven
-- Spring Web
-- Spring Data JPA and Hibernate
-- PostgreSQL 16
-- Flyway
-- Spring Validation
-- Spring Security dependency
-- Spring Boot Actuator
-- JUnit 5 and Spring Boot Test
-- Testcontainers
-- Docker and Docker Compose
+The request requires an `Idempotency-Key` header and includes the portfolio ID, instrument ID, trade side, quantity, and limit price.
 
-### Portfolio valuation
+The workflow:
 
-The valuation service retrieves the portfolio and its holdings. For each holding, it verifies that the instrument exists and is active, that its currency matches the portfolio base currency, and that a latest stored market quote is available.
+1. Validates the request and its identifiers.
+2. Acquires a pessimistic lock on the target portfolio.
+3. Checks for an existing order with the same idempotency key.
+4. Compares the request fingerprint when a key has already been used.
+5. Validates the client, portfolio, instrument, quote, and limit price.
+6. Evaluates compliance and suitability.
+7. Persists the decision.
+8. Executes an approved trade and updates cash and holdings.
 
-The service then produces position-level valuation information, including quantity, face value, clean price, issuer, sector, credit rating and quote timestamp.
+A repeated identical request with the same idempotency key returns the existing result. Reusing the key for a different request is rejected.
 
-### Portfolio exposure
+A demonstration BUY order was successfully executed, updating the portfolio cash balance and holdings. Replaying the same request returned the existing order and execution. A separate unsuitable proposal was rejected before execution.
 
-The exposure calculator aggregates position market values by issuer and sector. It uses sorted maps to maintain grouped exposure results.
+The trade service uses a transactional boundary and pessimistic portfolio locking. These measures address the demonstrated trade workflow; they are not a claim of comprehensive concurrency testing under production-scale load.
 
-For a group of positions \(G\), the exposure percentage is:
+### 4.6 Simulation and agent orchestration
 
-\[
-\text{Exposure}(G) =
-\frac{\sum_{i \in G} \text{MarketValue}_i}
-{\text{TotalPortfolioValue}} \times 100
-\]
+The simulation API accepts a start date, a duration from 1 to 730 days, and a random seed. The coordinator executes each simulated day synchronously and invokes the registered agent types in sequence:
 
-### Portfolio risk assessment
+1. `CLIENT_PROFILING`
+2. `MARKET_INTELLIGENCE`
+3. `ALLOCATION`
+4. `RISK`
+5. `COMPLIANCE_SUITABILITY`
+6. `EXECUTION`
+7. `REBALANCING`
+8. `MONITORING_AUDIT`
 
-The implemented risk assessor evaluates selected metrics:
+A five-day simulation was completed against the 50-client demonstration dataset.
 
-1. Cash allocation percentage.
-2. Largest issuer exposure percentage.
-3. Largest sector exposure percentage.
+Observed execution evidence:
 
-The cash percentage is calculated as:
-
-\[
-\text{CashPercentage} =
-\frac{\text{CashBalance}}{\text{TotalPortfolioValue}} \times 100
-\]
-
-Issuer and sector exposure percentages are compared with their configured maximum limits. Each metric is classified as LOW when it is within its limit and HIGH otherwise. The overall risk level is derived from the highest metric risk level.
-
-The implementation does not currently calculate metrics such as Value at Risk, Sharpe ratio or portfolio volatility, and it does not use a trained machine learning risk model.
-
-### Trade suitability and compliance
-
-The compliance evaluation service retrieves the data required to evaluate a proposed trade and builds a suitability context.
-
-The suitability evaluator checks:
-
-- Portfolio, instrument and client profile ownership consistency.
-- Active status of the portfolio and instrument.
-- Currency compatibility between the portfolio, client profile and instrument.
-- Whether the instrument's remaining maturity is positive and within the client's investment horizon.
-- Whether a BUY proposal fits the available cash balance.
-- Whether a SELL proposal exceeds the existing holding quantity.
-
-For a BUY proposal, settlement value is calculated using quantity, face value, proposed price and accrued interest:
-
-\[
-\text{SettlementValue} =
-\frac{
-\text{Quantity} \times \text{FaceValue}
-\times (\text{ProposedPrice} + \text{AccruedInterest})
-}{100}
-\]
-
-The result is rounded to scale 8 using HALF_UP rounding before comparison with available cash.
-
-The client restriction evaluator checks applicable issuer, sector and instrument restrictions. The resulting violations are used to construct a compliance decision.
-
-The compliance decision persistence service saves the decision and its associated violations. The evaluation and persistence services use transactional boundaries for the operations they manage.
-
-The system evaluates proposed trades; it does not submit orders or execute transactions.
-
-### Database design
-
-PostgreSQL is used for persistent storage. Four Flyway migrations establish the database schema:
-
-- V1: Initial schema.
-- V2: Portfolio schema.
-- V3: Market and risk schema.
-- V4: Compliance persistence.
-
-Hibernate schema auto-generation is disabled in the application configuration, leaving schema evolution to Flyway.
-
-## 5. Invariants, Concurrency & Edge Conditions
-
-The implementation includes domain-level checks intended to prevent invalid portfolio operations and unsuitable trade proposals.
-
-### Suitability and compliance checks
-
-- A proposal referring to inconsistent portfolio, instrument or client profile ownership is rejected through a recorded violation.
-- Inactive portfolios and instruments are not treated as suitable for the proposed trade.
-- Currency mismatches are checked.
-- Instruments with expired or otherwise unsuitable maturity periods are rejected.
-- BUY proposals are checked against available cash.
-- SELL proposals are checked against existing holding quantity.
-- Client restrictions are checked against issuer, sector and instrument attributes.
-- Missing critical evaluation data, such as the portfolio, profile, instrument or latest quote, causes a compliance evaluation exception instead of silently approving the proposal.
-
-### Persistence and transaction boundaries
-
-Compliance evaluation and compliance decision persistence use transactional service methods. The persistence service saves the decision and its associated violations and supports retrieving the saved decision with its violations.
-
-Risk assessment persistence similarly stores an assessment and its associated metrics.
-
-### Edge conditions covered
-
-The implementation includes checks for missing records, inactive entities, mismatched currencies, invalid maturity periods, insufficient cash, excessive sell quantities, missing quotes and configured exposure-limit breaches.
-
-The automated test suite includes unit and integration tests for domain behavior, application services, persistence and REST controllers.
-
-### Concurrency limitations
-
-The project uses transactional persistence, but this submission does not claim that all concurrent portfolio updates are protected by explicit locking, optimistic version checks or idempotency mechanisms. These areas require additional implementation and dedicated concurrent-request testing before production use.
-
-## 6. Empirical Benchmarks & Performance Metrics
-
-The primary measured verification result is the automated Maven test suite.
-
-| Metric | Result |
+| Measure | Result |
 |---|---:|
-| Automated tests executed | 301 |
-| Failures | 0 |
-| Errors | 0 |
-| Skipped | 0 |
-| Build result | BUILD SUCCESS |
+| Distinct clients | 50 |
+| Distinct portfolios | 50 |
+| Simulated days | 5 |
+| Agent types invoked | 8 |
+| Total agent execution records | 40 |
+| Successful agent execution records | 40 |
+| Failed agent execution records | 0 |
 
-The project was built and tested using Java 21 and Maven with the Spring Boot 3.5.16 application configuration.
+Each agent type was invoked five times. The recorded processing counts were:
 
-### Docker deployment verification
+| Agent type | Executions | Total processed |
+|---|---:|---:|
+| CLIENT_PROFILING | 5 | 250 |
+| MARKET_INTELLIGENCE | 5 | 10 |
+| ALLOCATION | 5 | 250 |
+| RISK | 5 | 250 |
+| COMPLIANCE_SUITABILITY | 5 | 0 |
+| EXECUTION | 5 | 0 |
+| REBALANCING | 5 | 0 |
+| MONITORING_AUDIT | 5 | 35 |
 
-The application was also built and started using Docker Compose with:
+These counts represent handler-reported processing, not completed trades or portfolio allocations.
 
-- A PostgreSQL 16.6 Alpine database container.
-- A Spring Boot application container.
-- A persistent PostgreSQL Docker volume.
-- A database health check before application startup.
+The client profiling and risk handlers process active accounts and portfolios. Market intelligence counts active instruments with available quotes. The allocation handler validates portfolio valuation; it does not calculate or apply target asset allocations. Monitoring and audit checks the preceding seven agent executions for the simulated day.
 
-The application successfully connected to PostgreSQL. Flyway validated and applied the four database migrations, and the Spring Boot Actuator health endpoint returned HTTP 200 with status `UP`.
+The simulation handlers for compliance suitability, execution, and rebalancing are registered but currently do not perform substantive simulation processing. The separate trade submission workflow does implement compliance evaluation and approved trade execution.
 
-### Benchmarking limitations
+The five-day run is an integration demonstration. A complete 730-day simulation has not been performed or verified.
 
-The test count demonstrates automated functional verification; it is not a throughput or latency benchmark.
+## 5. REST API
 
-No dedicated load test, stress test, response-time benchmark, large-scale dataset benchmark or production workload evaluation was performed. Therefore, no claims are made about requests per second, concurrent-user capacity or production latency.
+All routes use the `/api/v1` prefix.
 
-## 7. Trade-Off Analysis & Scalability Limits
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/clients` | Create a client |
+| GET | `/clients/{clientId}` | Retrieve a client |
+| PATCH | `/clients/{clientId}/display-name` | Update client display name |
+| PATCH | `/clients/{clientId}/status` | Change client status |
+| POST | `/portfolios` | Create a portfolio |
+| GET | `/portfolios/{portfolioId}` | Retrieve a portfolio |
+| GET | `/portfolios/client/{clientId}` | Retrieve client portfolios |
+| POST | `/instruments` | Create an instrument |
+| GET | `/instruments/{instrumentCode}` | Retrieve an instrument |
+| GET | `/instruments` | List active instruments |
+| POST | `/market/quotes` | Record a market quote |
+| GET | `/market/quotes/{instrumentCode}/latest` | Retrieve the latest quote |
+| GET | `/market/quotes/{instrumentCode}/history` | Retrieve quote history |
+| POST | `/trades` | Submit a trade |
+| POST | `/simulations` | Create and execute a simulation |
+| GET | `/simulations/{simulationRunId}` | Retrieve a simulation run |
+| GET | `/simulations` | List simulation runs |
 
-### Modular monolith
+## 6. Testing and verification
 
-The modular monolith keeps deployment and local development straightforward. It also allows related operations to use application-level transactions without introducing distributed transaction complexity.
+The latest recorded complete Maven test run reported:
 
-However, all modules share one application deployment and runtime. As usage grows, individual domains cannot be independently scaled without architectural changes.
+- **560 tests**
+- **0 failures**
+- **0 errors**
+- **0 skipped tests**
+- **BUILD SUCCESS**
 
-### Relational persistence
+The test suite includes unit tests and persistence/application integration tests across the implemented modules.
 
-PostgreSQL provides structured storage and relational consistency for portfolio and compliance data. JPA simplifies persistence and repository operations.
+The trade workflow was also exercised through API requests, including a successful BUY, an unsuitable trade rejection, and an idempotency replay.
 
-The current design relies on a relational database for the application's primary data. High-volume market data ingestion or extensive historical quote storage may eventually require partitioning, archival policies or a separate time-series storage strategy.
+The five-day simulation was verified against persisted execution records, with all 40 recorded agent executions reporting success.
 
-### Stored market quotes
+These results describe the tested implementation and demonstration dataset. They do not establish production readiness, a completed 730-day run, or zero compliance breaches across an unexecuted simulation horizon.
 
-The market module records and retrieves quotes through application APIs. An external live market-data provider was not verified as part of this implementation. Consequently, valuation depends on the availability and freshness of stored quote records.
+To reproduce the backend test suite, run from `src/backend`:
 
-A future integration could introduce a market-data provider adapter, quote freshness checks and scheduled ingestion.
+```powershell
+.\mvnw.cmd test
+```
 
-### Risk model scope
+To build the backend package:
 
-The current risk assessor evaluates cash allocation, issuer concentration and sector concentration. This provides a focused and explainable baseline, but does not represent a comprehensive investment risk model.
+```powershell
+.\mvnw.cmd clean package
+```
 
-Additional measures such as volatility, duration, scenario analysis and Value at Risk could be added with suitable validated data and calculation methods.
+## 7. Known limitations and future work
 
-### Future scalability improvements
+The following capabilities remain incomplete:
 
-Potential future improvements include:
+- No React, TypeScript, or dashboard frontend is included.
+- No external live market-data provider is integrated.
+- The compliance suitability, execution, and rebalancing simulation handlers are placeholders.
+- The allocation handler validates portfolio valuation but does not perform asset allocation.
+- Risk assessment currently covers selected liquidity, issuer, and sector exposure measures rather than a comprehensive risk model.
+- Pause/resume controls and asynchronous simulation execution are not implemented.
+- The demonstration dataset has a limited instrument universe and is not representative of a diversified investment market.
+- The 50 demonstration clients use the same conservative, capital-preservation profile and 730-day investment horizon.
+- Only a five-day simulation has been verified; a 730-day simulation has not been run.
+- No dedicated throughput, latency, or large-scale load benchmark is claimed.
 
-- Introducing a frontend dashboard for portfolio and compliance visibility.
-- Integrating an external market-data provider.
-- Adding explicit concurrency controls and idempotency for sensitive operations.
-- Introducing caching for frequently retrieved reference data.
-- Adding pagination and filtering for larger data collections.
-- Separating high-volume market-data ingestion from the core application.
-- Adding load testing, monitoring and production deployment configuration.
-- Expanding risk analytics and historical portfolio performance analysis.
+Further development should focus on completing the remaining simulation handlers, implementing portfolio allocation and rebalancing, expanding the risk model and market-data universe, adding simulation lifecycle controls, and building the dashboard.
 
-These are proposed improvements, not features claimed as completed in the current repository.
+## 8. Use of AI assistance
 
-## 8. AI Assistance Audit Log
+ChatGPT was used as a development aid for technical guidance, debugging, test design, and review of implementation details. Commands and code changes were applied and verified in the development environment. Build and test results were used to validate changes.
 
-**AI tool used:** ChatGPT (OpenAI).
-
-**Areas of assistance:**
-
-- Step-by-step implementation guidance.
-- Debugging support and interpretation of command output.
-- Maven build and automated test troubleshooting.
-- Docker and Docker Compose configuration guidance.
-- Documentation preparation and Git workflow guidance.
-
-**Human verification:** Commands were executed in the local development environment. Build output, test results, Docker container status and application health were checked during development.
-
-**AI-generated defect record:** No specific AI-generated code defect that was independently diagnosed and corrected was documented during this development process. Accordingly, no fabricated defect or correction is reported.
-
-AI assistance was used as a development aid; the final implementation and its reported verification results are based on the repository and execution evidence.
+The submitted implementation and its stated limitations are described according to the observed code and verification evidence.

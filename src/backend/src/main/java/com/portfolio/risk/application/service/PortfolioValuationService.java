@@ -1,3 +1,4 @@
+
 package com.portfolio.risk.application.service;
 
 import com.portfolio.instrument.infrastructure.persistence.entity.FinancialInstrumentEntity;
@@ -15,9 +16,11 @@ import com.portfolio.risk.domain.model.PortfolioValuation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -27,25 +30,43 @@ public class PortfolioValuationService {
     private final PortfolioHoldingRepository holdingRepository;
     private final FinancialInstrumentRepository instrumentRepository;
     private final MarketQuoteRepository marketQuoteRepository;
+    private final Clock clock;
 
     public PortfolioValuationService(
             PortfolioRepository portfolioRepository,
             PortfolioHoldingRepository holdingRepository,
             FinancialInstrumentRepository instrumentRepository,
-            MarketQuoteRepository marketQuoteRepository
+            MarketQuoteRepository marketQuoteRepository,
+            Clock clock
     ) {
         this.portfolioRepository = portfolioRepository;
         this.holdingRepository = holdingRepository;
         this.instrumentRepository = instrumentRepository;
         this.marketQuoteRepository = marketQuoteRepository;
+        this.clock = Objects.requireNonNull(clock, "Clock is required");
     }
 
     @Transactional(readOnly = true)
     public PortfolioValuation valuePortfolio(UUID portfolioId) {
+        return valuePortfolioInternal(portfolioId, clock.instant(), false);
+    }
+
+    @Transactional(readOnly = true)
+    public PortfolioValuation valuePortfolio(
+            UUID portfolioId,
+            Instant asOf
+    ) {
+        Objects.requireNonNull(asOf, "As-of timestamp is required");
+        return valuePortfolioInternal(portfolioId, asOf, true);
+    }
+
+    private PortfolioValuation valuePortfolioInternal(
+            UUID portfolioId,
+            Instant asOf,
+            boolean historical
+    ) {
         if (portfolioId == null) {
-            throw new IllegalArgumentException(
-                    "Portfolio ID is required"
-            );
+            throw new IllegalArgumentException("Portfolio ID is required");
         }
 
         PortfolioEntity portfolio = portfolioRepository
@@ -80,13 +101,20 @@ public class PortfolioValuationService {
                 );
             }
 
-            MarketQuoteEntity quote = marketQuoteRepository
-                    .findFirstByInstrumentIdOrderByObservedAtDesc(
-                            instrument.getId()
-                    )
+            MarketQuoteEntity quote = (historical
+                    ? marketQuoteRepository
+                            .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                                    instrument.getId(),
+                                    asOf
+                            )
+                    : marketQuoteRepository
+                            .findFirstByInstrumentIdOrderByObservedAtDesc(
+                                    instrument.getId()
+                            ))
                     .orElseThrow(() -> new PortfolioValuationException(
                             "Market quote not found for instrument: "
                                     + instrument.getInstrumentCode()
+                                    + (historical ? " at or before " + asOf : "")
                     ));
 
             positions.add(new PortfolioPosition(
@@ -108,7 +136,7 @@ public class PortfolioValuationService {
                 portfolio.getBaseCurrency(),
                 portfolio.getCashBalance(),
                 positions,
-                Instant.now()
+                asOf
         );
     }
 }

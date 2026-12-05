@@ -13,7 +13,9 @@ public record TradeSuitabilityContext(
         PortfolioStatus portfolioStatus,
         String portfolioCurrency,
         BigDecimal availableCash,
+        BigDecimal currentTotalPortfolioValue,
         BigDecimal existingHoldingQuantity,
+        BigDecimal existingHoldingMarketValue,
         UUID instrumentId,
         String instrumentCode,
         String issuerCode,
@@ -31,12 +33,21 @@ public record TradeSuitabilityContext(
         Objects.requireNonNull(clientId, "Client ID is required");
         Objects.requireNonNull(portfolioStatus, "Portfolio status is required");
         Objects.requireNonNull(availableCash, "Available cash is required");
-        Objects.requireNonNull(existingHoldingQuantity,
-                "Existing holding quantity is required");
+        Objects.requireNonNull(
+                currentTotalPortfolioValue,
+                "Current total portfolio value is required"
+        );
+        Objects.requireNonNull(
+                existingHoldingQuantity,
+                "Existing holding quantity is required"
+        );
+        Objects.requireNonNull(
+                existingHoldingMarketValue,
+                "Existing holding market value is required"
+        );
         Objects.requireNonNull(instrumentId, "Instrument ID is required");
         Objects.requireNonNull(faceValue, "Face value is required");
-        Objects.requireNonNull(accruedInterest,
-                "Accrued interest is required");
+        Objects.requireNonNull(accruedInterest, "Accrued interest is required");
         Objects.requireNonNull(maturityDate, "Maturity date is required");
         Objects.requireNonNull(evaluationDate, "Evaluation date is required");
 
@@ -47,18 +58,35 @@ public record TradeSuitabilityContext(
         requireText(sector, "Sector");
 
         if (availableCash.signum() < 0
+                || currentTotalPortfolioValue.signum() < 0
                 || existingHoldingQuantity.signum() < 0
+                || existingHoldingMarketValue.signum() < 0
                 || faceValue.signum() <= 0
                 || accruedInterest.signum() < 0) {
             throw new IllegalArgumentException(
-                    "Cash, holding quantity and accrued interest must be non-negative; face value must be positive");
+                    "Cash, portfolio value, holding values and accrued interest must be non-negative; face value must be positive"
+            );
+        }
+
+        if (currentTotalPortfolioValue.compareTo(availableCash) < 0) {
+            throw new IllegalArgumentException(
+                    "Total portfolio value cannot be less than available cash"
+            );
+        }
+
+        if (existingHoldingQuantity.signum() == 0
+                && existingHoldingMarketValue.signum() != 0) {
+            throw new IllegalArgumentException(
+                    "A holding without quantity cannot have market value"
+            );
         }
     }
 
     private static void requireCurrency(String value, String field) {
         if (value == null || !value.matches("[A-Z]{3}")) {
             throw new IllegalArgumentException(
-                    field + " must be a three-letter uppercase code");
+                    field + " must be a three-letter uppercase code"
+            );
         }
     }
 

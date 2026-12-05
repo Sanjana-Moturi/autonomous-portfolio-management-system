@@ -16,8 +16,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+
 
 @Service
 @Transactional
@@ -88,6 +91,30 @@ public class MarketQuoteApplicationService {
                 .orElseThrow(() -> new MarketQuoteNotFoundException(
                         "No market quotes found for instrument '"
                                 + instrumentCode + "'"));
+
+        return toDetails(quote, instrument.getInstrumentCode());
+    }
+
+        @Transactional(readOnly = true)
+    public MarketQuoteDetails getQuoteAtOrBefore(
+            String instrumentCode,
+            Instant asOf) {
+
+        Objects.requireNonNull(asOf, "As-of timestamp is required");
+
+        FinancialInstrumentEntity instrument = findInstrument(instrumentCode);
+
+        MarketQuoteEntity quote = quoteRepository
+                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrument.getId(),
+                        asOf
+                )
+                .orElseThrow(() -> new MarketQuoteNotFoundException(
+                        "No market quotes found for instrument '"
+                                + instrumentCode
+                                + "' at or before "
+                                + asOf
+                ));
 
         return toDetails(quote, instrument.getInstrumentCode());
     }
