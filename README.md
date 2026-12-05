@@ -1,53 +1,64 @@
 # Autonomous Portfolio Management System
 
-**Yubi Engineering Campus Challenge - Problem 5**
+**Yubi Engineering Campus Challenge — Problem 5**
 
-A Java 21 and Spring Boot modular-monolith backend for client and portfolio management, market data, portfolio valuation, selected risk assessment, trade suitability, trade execution, and multi-day simulation orchestration.
+A Java 21, Spring Boot modular monolith with a React and TypeScript operations frontend for client and portfolio management, market data, selected risk assessment, trade suitability and execution, and simulation orchestration.
 
-## Current implementation status
+## Implementation status
 
-- Backend: REST APIs and PostgreSQL persistence.
-- Trading: trade submission, suitability evaluation, compliance decision persistence, execution, and idempotency.
-- Simulation: synchronous simulation runs supporting 1-730 days.
-- Agent orchestration: eight registered agent types.
-- Frontend: not implemented.
-- External live market-data integration: not implemented.
+- Backend REST APIs with PostgreSQL persistence and Flyway migrations.
+- Trade submission with suitability evaluation, compliance persistence, execution, and idempotency.
+- Synchronous simulation runs supporting configured durations from 1 to 730 days.
+- Eight registered simulation agent types.
+- Frontend modules for clients, portfolios, simulations, and risk/compliance.
+- Instrument register and authenticated sign-in.
+- Overview and Audit Trail frontend workflows remain incomplete.
+- No external live market-data provider is connected.
 
-An agent being registered does not mean every business workflow assigned to that agent is complete. See the agent implementation scope below.
+Agent registration does not imply that every assigned business workflow is complete. See the simulation scope below.
 
 ## Technology stack
 
-- Java 21
-- Spring Boot 3.5.16
-- Maven Wrapper
-- Spring Data JPA and Hibernate
-- PostgreSQL 16
-- Flyway database migrations
-- Spring Web, Validation, and Security
-- Spring Boot Actuator
-- JUnit 5, Mockito, Spring Boot Test, and Testcontainers
+- Java 21, Spring Boot 3.5.16, Maven Wrapper
+- Spring Data JPA, Hibernate, PostgreSQL 16, Flyway
+- Spring Web, Validation, Security, Actuator
+- React 19, TypeScript, Vite, Tailwind CSS
+- Axios, Recharts, Lucide React
+- JUnit 5, Mockito, Spring Boot Test, Testcontainers
 - Docker and Docker Compose
 
-## Architecture and modules
+## Backend architecture
 
-The application is structured as a modular monolith.
+The application is a modular monolith.
 
 | Module | Responsibility |
 |---|---|
-| Client | Client records, investment profiles, and restrictions |
-| Portfolio | Portfolio records, holdings, and portfolio data |
+| Client | Client records, investment profiles, restrictions |
+| Portfolio | Portfolios and holdings |
 | Instrument | Financial instrument reference data |
-| Market | Stored market quotes and quote history |
-| Risk | Portfolio valuation, exposure calculations, and selected risk metrics |
-| Compliance | Trade suitability, restriction evaluation, and compliance decisions |
-| Trading | Trade submission, order, and execution persistence |
-| Agent | Agent registration, execution orchestration, and execution history |
-| Simulation | Simulation run lifecycle and day-by-day orchestration |
-| Common / Config | Shared API handling and application configuration |
+| Market | Stored quotes and quote history |
+| Risk | Portfolio valuation and selected exposure metrics |
+| Compliance | Suitability, restrictions, compliance decisions |
+| Trading | Trade submission, orders, execution |
+| Agent | Agent registration and execution history |
+| Simulation | Simulation lifecycle and day orchestration |
+| Common / Config | Shared API handling and configuration |
+
+## Frontend
+
+The React application provides:
+- Authenticated sign-in using backend credentials.
+- Instrument register and environment snapshot.
+- Client management.
+- Portfolio management.
+- Simulation controls and run views.
+- Risk assessment and compliance decision views with paginated lists.
+
+The overview currently displays live instrument data, not consolidated portfolio or risk KPIs. The Audit Trail navigation is a placeholder, not a complete audit interface.
 
 ## REST API
 
-All application API routes use the `/api/v1` prefix.
+All application routes use `/api/v1`.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -57,145 +68,168 @@ All application API routes use the `/api/v1` prefix.
 | PATCH | `/clients/{clientId}/status` | Change client status |
 | POST | `/portfolios` | Create a portfolio |
 | GET | `/portfolios/{portfolioId}` | Retrieve a portfolio |
-| GET | `/portfolios/client/{clientId}` | Retrieve portfolios for a client |
+| GET | `/portfolios/client/{clientId}` | Retrieve client portfolios |
 | POST | `/instruments` | Create an instrument |
 | GET | `/instruments/{instrumentCode}` | Retrieve an instrument |
 | GET | `/instruments` | List active instruments |
 | POST | `/market/quotes` | Record a market quote |
-| GET | `/market/quotes/{instrumentCode}/latest` | Retrieve the latest quote |
+| GET | `/market/quotes/{instrumentCode}/latest` | Retrieve latest quote |
 | GET | `/market/quotes/{instrumentCode}/history` | Retrieve quote history |
-| POST | `/trades` | Submit a trade proposal for compliance evaluation and execution |
-| POST | `/simulations` | Create and synchronously execute a simulation |
-| GET | `/simulations/{simulationRunId}` | Retrieve a simulation run |
-| GET | `/simulations` | List simulation runs, optionally filtered by status |
+| POST | `/trades` | Submit a trade |
+| POST | `/simulations` | Create and execute a simulation |
+| GET | `/simulations/{simulationRunId}` | Retrieve a simulation |
+| GET | `/simulations` | List simulation runs |
+| GET | `/risk/assessments` | Paginated risk assessments |
+| GET | `/compliance/decisions` | Paginated compliance decisions |
 
-The table lists paths relative to `/api/v1`.
+Risk and compliance list endpoints accept `page` and `size` parameters. Maximum page size is 100.
 
 ### Trade submission
 
-`POST /api/v1/trades` requires an `Idempotency-Key` request header. The key must be nonblank and no longer than 128 characters.
+`POST /api/v1/trades` requires an `Idempotency-Key` header (nonblank, maximum 128 characters).
 
-Example request body:
+The workflow validates the request, locks the target portfolio pessimistically, checks idempotency and its request fingerprint, validates client/portfolio/instrument/quote/limit price, evaluates suitability, and persists the compliance decision. Approved proposals proceed to execution and update cash and holdings. Rejected proposals are not executed.
 
-```json
-{
-  "portfolioId": "00000000-0000-0000-0000-000000000001",
-  "instrumentId": "00000000-0000-0000-0000-000000000002",
-  "side": "BUY",
-  "quantity": 10,
-  "limitPrice": 1002
-}
+An identical retry returns the existing result. Reusing the key with a different request is rejected.
 
-```
+## Simulation and agent scope
 
-The identifiers and prices above are illustrative, not pre-seeded credentials or guaranteed records.
+The simulation coordinator invokes these agent types sequentially for each simulated day:
 
-The trade workflow validates the portfolio, client, instrument, market quote, and limit price; evaluates suitability and client restrictions; and persists the compliance decision. Approved proposals proceed through the trade execution workflow. Rejected proposals are recorded without execution.
+1. `CLIENT_PROFILING`
+2. `MARKET_INTELLIGENCE`
+3. `ALLOCATION`
+4. `RISK`
+5. `COMPLIANCE_SUITABILITY`
+6. `EXECUTION`
+7. `REBALANCING`
+8. `MONITORING_AUDIT`
 
-The service uses a pessimistic portfolio lock and an idempotency fingerprint. Repeating an identical request with the same key returns the existing result; reusing the key for a different request is rejected.
-## Simulation
+Current handler scope:
+- Client profiling processes active client accounts.
+- Market intelligence checks active instruments with available stored quotes; it does not ingest external live prices.
+- Allocation validates portfolio valuation; it does not calculate or apply target allocations.
+- Risk assesses selected cash, issuer, and sector exposures.
+- Monitoring/audit checks preceding agent executions for the simulated day.
+- Simulation compliance suitability, execution, and rebalancing handlers are registered but do not perform substantive processing.
 
-POST /api/v1/simulations accepts a start date, a duration from 1 to 730 days, and a random seed.
+The separate trade submission workflow implements compliance evaluation and approved trade execution. This is distinct from the incomplete simulation handlers.
 
-Example request:
+A five-day run was verified against 50 clients and 50 portfolios, producing 40 successful agent execution records. A complete 730-day run has not been verified.
 
-```json
-{
-  "startDate": "2026-12-05",
-  "totalDays": 5,
-  "randomSeed": 42
-}
-```
-
-The example illustrates the request shape. The simulation executes synchronously and returns the resulting simulation-run response.
-
-Simulation runs can be retrieved by ID or listed with pagination and an optional status filter.
-## Agent orchestration
-
-The simulation coordinator invokes the eight agent types in sequence for each simulated day:
-1. CLIENT_PROFILING
-2. MARKET_INTELLIGENCE
-3. ALLOCATION
-4. RISK
-5. COMPLIANCE_SUITABILITY
-6. EXECUTION
-7. REBALANCING
-8. MONITORING_AUDIT
-Current implementation scope:
-- Client profiling: processes active client accounts.
-- Market intelligence: counts active instruments with available market data; it does not ingest live external prices.
-- Allocation: values active portfolios and validates valuation currency and nonnegative value. It does not calculate or apply target asset allocations.
-- Risk: performs portfolio assessments using the implemented cash, issuer, and sector exposure metrics.
-- Monitoring and audit: checks the preceding agent executions for the simulated day.
-- Compliance suitability, execution, and rebalancing: handlers are registered but currently do not perform substantive simulation processing.
-The separate trade submission workflow does perform compliance evaluation and approved trade execution. This does not mean the corresponding simulation agent handlers are complete.
 ## Risk assessment scope
-The current risk assessment evaluates:
-- Cash allocation percentage.
+
+Implemented measures:
+- Cash liquidity percentage.
 - Largest issuer exposure percentage.
 - Largest sector exposure percentage.
-These metrics are compared with configured profile limits. This is a selected baseline risk assessment, not a complete market-risk model. Metrics such as Value at Risk, volatility, Sharpe ratio, and full duration analysis are not claimed as implemented.
-Database and migrations
-PostgreSQL is the primary persistence store. Flyway manages versioned SQL migrations under:
 
-src/backend/src/main/resources/db/migration/
+These are compared with configured profile limits. This is not a comprehensive market-risk model; Value at Risk, volatility, Sharpe ratio, and full duration analysis are not claimed as implemented.
 
-The repository contains migrations V1 through V8, covering the core domains, portfolio, risk, compliance, trading, agent execution, and simulation persistence.
-Prerequisites
+## Database
+
+PostgreSQL is the primary persistence store. Flyway migrations V1–V8 are under:
+
+`src/backend/src/main/resources/db/migration/`
+
+## Prerequisites
+
 - Java 21
 - Docker Desktop with Docker Compose
 - Git
-The Maven Wrapper is included in src/backend.
-Run with Docker Compose
+
+The Maven Wrapper is included in `src/backend`.
+
+## Run with Docker Compose
+
 From the repository root:
+
+```powershell
 docker compose up --build -d
 docker compose ps
 docker compose logs --tail=100 application
-
+```
 
 Services:
-- Spring Boot backend: http://localhost:8080
+- Backend: http://localhost:8080
 - PostgreSQL: localhost:5433
-Check application health:
+
+Check health:
+
+```powershell
 Invoke-RestMethod http://localhost:8080/actuator/health
+```
 
+A healthy application returns `status: UP`.
 
-A healthy application returns status UP.
+Stop services:
 
-Stop the services:
+```powershell
 docker compose down
+```
 
+The database volume is retained. `docker compose down -v` deletes the volume and stored database data.
 
-The database volume is retained. docker compose down -v deletes the volume and its stored database data.
-Run locally
+The local Compose development credentials are configured as `user` / `password`. Change these before any non-local deployment.
+
+## Run the frontend
+
+In a separate terminal:
+
+```powershell
+Set-Location .\src\frontend
+npm install
+npm run dev
+```
+
+Vite serves the frontend at http://localhost:5173 and proxies API requests to the backend at port 8080.
+
+## Run the backend locally
+
 Start PostgreSQL from the repository root:
-docker compose up -d database
 
+```powershell
+docker compose up -d database
+```
 
 Then start the backend:
+
+```powershell
 Set-Location .\src\backend
 .\mvnw.cmd spring-boot:run
+```
 
+Do not start a second backend while the Docker application is already using port 8080.
 
-The backend runs at http://localhost:8080.
+## Verification
 
-Do not start a second local backend while the Docker application is already using port 8080. Use the database settings configured for your local environment.
-Run tests
-From src/backend:
+From `src/backend`:
+
+```powershell
 .\mvnw.cmd test
-
-
-To build the application package:
 .\mvnw.cmd clean package
+```
 
+The latest complete Maven test run reported **564 tests, zero failures, zero errors, and zero skipped tests**.
 
-The verified test result at the time of this documentation update is 560 tests, zero failures, zero errors, and zero skipped tests. Test results can change as the code evolves; rerun the command to verify the current checkout.
-Known limitations
-- No React, TypeScript, or dashboard frontend is included.
-- No external live market-data provider is connected.
-- The simulation's compliance suitability, execution, and rebalancing handlers are placeholders.
-- The allocation agent validates portfolio valuation but does not perform actual asset allocation.
-- Risk assessment covers selected exposure and liquidity metrics rather than a comprehensive risk model.
-- The simulation coordinator runs synchronously; pause/resume and asynchronous job execution are not implemented.
+Frontend checks from `src/frontend`:
+
+```powershell
+npm run lint
+npm run build
+```
+
+Both lint and production build passed in the recorded verification.
+
+## Known limitations
+
+- Simulation compliance, execution, and rebalancing handlers are incomplete.
+- Allocation does not perform actual asset allocation.
+- Risk coverage is limited to selected exposure and liquidity metrics.
+- No external live market-data provider is integrated.
+- Simulation execution is synchronous; pause/resume is not implemented.
+- The demonstration universe is limited. The 50 clients share a conservative, capital-preservation profile and 730-day horizon.
+- Only a five-day simulation has been verified.
 - No dedicated throughput, latency, or large-scale load benchmark is claimed.
-See SUBMISSION.md for the solution description, verification evidence, and implementation limitations.
+
+See [SUBMISSION.md](SUBMISSION.md) for the concise solution description, verification evidence, and implementation limitations.
