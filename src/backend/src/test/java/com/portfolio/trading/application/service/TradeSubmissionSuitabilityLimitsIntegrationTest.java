@@ -83,6 +83,7 @@ class TradeSubmissionSuitabilityLimitsIntegrationTest {
         LocalDate issue = LocalDate.of(2025, 1, 1);
         LocalDate maturity = LocalDate.of(2035, 1, 1);
         ClientStatus status = ClientStatus.ACTIVE;
+        BigDecimal maxDuration = new BigDecimal("10.00000");
     }
 
     private record Fixture(UUID portfolioId, UUID instrumentId) { }
@@ -100,7 +101,7 @@ class TradeSubmissionSuitabilityLimitsIntegrationTest {
             profileRepository.saveAndFlush(new ClientInvestmentProfileEntity(
                     client, RiskTolerance.MODERATE, InvestmentObjective.INCOME,
                     s.horizonDays, "INR", s.reserve, new BigDecimal("20.00000"),
-                    s.minCashPct, s.issuerCap, s.sectorCap, new BigDecimal("10.00000")));
+                    s.minCashPct, s.issuerCap, s.sectorCap, s.maxDuration));
             PortfolioEntity portfolio = portfolioRepository.saveAndFlush(
                     PortfolioEntity.fromDomain(new Portfolio(
                             UUID.randomUUID(),
@@ -204,5 +205,13 @@ class TradeSubmissionSuitabilityLimitsIntegrationTest {
             // refusing outright is also acceptable; executing is not
         }
         assertUntouched(f);
+    }
+
+    @Test
+    void durationAboveClientMaximumIsRejected() {
+        Spec s = new Spec();
+        s.maxDuration = new BigDecimal("2.00000"); // the 2035 bond has a duration of roughly 8 years
+        Fixture f = fixture(s);
+        assertRejected(f, buy(f, "5"));
     }
 }

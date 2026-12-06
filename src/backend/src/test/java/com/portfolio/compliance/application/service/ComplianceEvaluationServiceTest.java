@@ -229,6 +229,7 @@ class ComplianceEvaluationServiceTest {
 
             when(quote.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
             when(quote.getInstrumentId()).thenReturn(instrumentId);
+            stubRealDurationInputs(instrument, quote, instrumentId);
 	    when(quote.getObservedAt()).thenReturn(
                 Instant.parse("2026-12-04T09:00:00Z"));
 
@@ -275,6 +276,7 @@ class ComplianceEvaluationServiceTest {
                             FinancialInstrumentEntity.class);
             MarketQuoteEntity quote = org.mockito.Mockito.mock(
                             MarketQuoteEntity.class);
+            stubRealDurationInputs(instrument, quote, instrumentId);
 
             when(portfolioRepository.findById(portfolioId))
                             .thenReturn(Optional.of(portfolio));
@@ -377,6 +379,7 @@ class ComplianceEvaluationServiceTest {
                             FinancialInstrumentEntity.class);
             MarketQuoteEntity quote = org.mockito.Mockito.mock(
                             MarketQuoteEntity.class);
+            stubRealDurationInputs(instrument, quote, instrumentId);
 
             when(portfolioRepository.findById(portfolioId))
                             .thenReturn(Optional.of(portfolio));
@@ -504,6 +507,7 @@ class ComplianceEvaluationServiceTest {
             MarketQuoteEntity quote = org.mockito.Mockito.mock(
                             MarketQuoteEntity.class);
             when(quote.getInstrumentId()).thenReturn(instrumentId);
+            stubRealDurationInputs(instrument, quote, instrumentId);
 	    when(quote.getObservedAt()).thenReturn(
                 Instant.parse("2026-12-04T09:00:00Z"));
 
@@ -617,5 +621,26 @@ class ComplianceEvaluationServiceTest {
             when(profile.getMaxDurationYears())
                             .thenReturn(new BigDecimal("10"));
             return portfolio;
+    }
+
+    private static void stubRealDurationInputs(
+            FinancialInstrumentEntity instrument,
+            MarketQuoteEntity quote,
+            java.util.UUID instrumentId) {
+        var domainInstrument = new com.portfolio.instrument.domain.model.FinancialInstrument(
+                instrumentId, "TEST-INST", "ISSUER", "Issuer", "GOVERNMENT",
+                com.portfolio.instrument.domain.model.CreditRating.AAA, "INR",
+                new BigDecimal("1000"), new BigDecimal("7.5"),
+                com.portfolio.instrument.domain.model.CouponFrequency.ANNUAL,
+                LocalDate.of(2024, 1, 1), LocalDate.of(2031, 12, 4),
+                com.portfolio.instrument.domain.model.DayCountConvention.ACT_365);
+        var domainQuote = new com.portfolio.market.domain.model.MarketQuote(
+                java.util.UUID.randomUUID(), instrumentId,
+                Instant.parse("2026-12-04T09:00:00Z"),
+                new BigDecimal("99.50000000"), BigDecimal.ZERO,
+                new BigDecimal("99.00000000"), new BigDecimal("100.00000000"),
+                new BigDecimal("7.50000000"), "UNIT_TEST");
+        org.mockito.Mockito.lenient().when(instrument.toDomain()).thenReturn(domainInstrument);
+        org.mockito.Mockito.lenient().when(quote.toDomain()).thenReturn(domainQuote);
     }
 }

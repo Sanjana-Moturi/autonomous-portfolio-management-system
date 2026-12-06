@@ -51,6 +51,8 @@ public class ComplianceEvaluationService {
     private final ComplianceDecisionPersistenceService complianceDecisionPersistenceService;
     private final PortfolioValuationService portfolioValuationService;
     private final Clock clock;
+    private final com.portfolio.allocation.domain.service.BondDurationCalculator durationCalculator =
+            new com.portfolio.allocation.domain.service.BondDurationCalculator();
 
     public ComplianceEvaluationService(
             PortfolioRepository portfolioRepository,
@@ -286,6 +288,10 @@ public class ComplianceEvaluationService {
                 )
         );
 
+        if (proposal.side() == com.portfolio.compliance.domain.model.TradeSide.BUY) {
+            violations.addAll(durationViolations(instrument, quote, evaluationDate, profile));
+        }
+
         List<ClientRestrictionEntity> restrictionEntities =
                 clientRestrictionRepository.findAllByClient_Id(
                         portfolio.getClientId()
@@ -321,5 +327,27 @@ public class ComplianceEvaluationService {
                 portfolio.getClientId(),
                 decision
         );
+    }
+
+    private List<ComplianceViolation> durationViolations(
+            FinancialInstrumentEntity instrument,
+            MarketQuoteEntity quote,
+            LocalDate evaluationDate,
+            ClientSuitabilityProfile profile
+    ) {
+        try {
+            BigDecimal duration = durationCalculator.calculate(
+                    instrument.toDomain(), quote.toDomain(), evaluationDate);
+            if (duration.compareTo(profile.maxDurationYears()) > 0) {
+                return List.of(new ComplianceViolation(
+                        "MAX_DURATION_EXCEEDED",
+                        "The instrument's duration exceeds the client's maximum duration"));
+            }
+            return List.of();
+        } catch (RuntimeException e) {
+            return List.of(new ComplianceViolation(
+                    "BOND_DURATION_UNAVAILABLE",
+                    "Instrument duration could not be determined; the purchase cannot be approved"));
+        }
     }
 }
