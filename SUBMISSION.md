@@ -1,83 +1,79 @@
-# Autonomous Portfolio Management System
+﻿# Problem 5 – Autonomous Portfolio Management System
 
-## Candidate information
-- **Candidate:** Sanjana Moturi
-- **Institution:** VIT Chennai
-- **Roll number:** 23BPS1155
-- **Repository:** https://github.com/Sanjana-Moturi/autonomous-portfolio-management-system
+**Candidate:** Sanjana Moturi  
+**Institution / Roll Number:** Vellore Institute of Technology, Chennai | 23BPS1155  
+**GitHub:** https://github.com/Sanjana-Moturi/autonomous-portfolio-management-system  
+**Commit SHA:** [INSERT FINAL COMMIT SHA]
 
-## 1. Solution overview
-A Java 21 and Spring Boot modular monolith for client and portfolio management, market data, portfolio valuation, selected risk assessment, trade suitability and execution, and multi-day simulation orchestration. A React and TypeScript frontend provides an operations interface.
+## 1. Problem Definition
 
-The implementation prioritizes transactional trade processing, suitability checks, idempotency, persistence, and tested application workflows. It is a working foundation, not a claim that every proposed autonomous investment capability is complete.
+Designed and implemented an autonomous, multi-agent portfolio management system for 50 client accounts over a simulated 730-day investment horizon. It enforces suitability, risk limits, financial integrity and compliance, targeting zero breaches and unsuitable executed trades.
 
-## 2. Technology stack
-- Java 21, Spring Boot 3.5.16, Maven
-- Spring Data JPA, Hibernate, PostgreSQL 16, Flyway
-- Spring Web, Validation, Security, Actuator
-- React 19, TypeScript, Vite, Tailwind CSS
-- Axios, Recharts, Lucide React
-- JUnit 5, Mockito, Spring Boot Test, Testcontainers
-- Docker and Docker Compose
+## 2. Solution Approach
 
-## 3. Backend architecture
-The modular monolith separates Client, Portfolio, Instrument, Market, Risk, Compliance, Trading, Agent, Simulation, and shared configuration/API responsibilities. PostgreSQL schema changes are managed through Flyway migrations V1–V8.
+- **Client onboarding and profiling:** Seeds 50 clients with risk profiles, investment objectives, exposure limits and 21 issuer-, sector- and instrument-level restrictions; initializes 12 bonds rated AAA to BBB-.
+- **Simulation orchestration:** Accepts start date, duration and random seed through a REST API for reproducible runs.
+- **Multi-agent workflow:** Coordinates eight agents across profiling, market intelligence, allocation, risk, compliance, execution, rebalancing and monitoring.
+- **Market simulation:** Generates deterministic, run-scoped quotes with seed-driven pricing and time-dependent stress.
+- **Portfolio operations:** Executes policy-based purchases, concentration-limit rebalancing and coupon reinvestment through idempotent transaction processing.
+- **Monitoring:** Exposes REST APIs for core portfolio, risk and compliance operations.
 
-## 4. Implemented capabilities
+Rule-based allocation prioritizes explainability and auditability. Compliance and suitability checks run during trade submission; orchestration is synchronous.
 
-**Client and portfolio management:** APIs create and retrieve clients and portfolios, update client display names and statuses, and retrieve client portfolios. The demonstration dataset contains 50 clients and 50 portfolios.
+## 3. User Interface
 
-**Instruments and market data:** Instrument creation and retrieval, quote recording, latest quote retrieval, and quote history. No external live market-data provider is connected.
+Built a React, TypeScript and Vite console for authentication, client and instrument management, portfolios, simulations, risk and compliance. Overview and Audit pages remain incomplete.
 
-**Risk:** Portfolio valuation and selected cash-liquidity, issuer-exposure, and sector-exposure metrics. This is not a comprehensive market-risk engine.
+## 4. Architecture and Technical Implementation
 
-**Compliance and trading:** Trade proposals are checked against client information, investment horizon, restrictions, instrument details, and market quotes. Decisions and violations are persisted. Rejected proposals are not executed. Approved trades update cash and holdings.
+Implemented a **Java 21, Spring Boot 3.5 modular monolith** with PostgreSQL 16, Spring Data JPA, Hibernate and Flyway (V1–V10). Modules cover client, instrument, portfolio, market, allocation, risk, compliance, trading, agents and simulation.
 
-Trade submission uses a required `Idempotency-Key`, request fingerprinting, a transactional workflow, and pessimistic portfolio locking. Identical retries return the existing result; reuse of a key for a different request is rejected.
+Bond dirty price is calculated from discounted contractual cash flows:
 
-**Frontend:** Authenticated sign-in and instrument register, client management, portfolio management, simulation controls, and risk/compliance views with paginated assessment and decision lists. Overview and Audit Trail are not complete operational modules.
+\[
+P_{\text{dirty}}=\sum_i CF_i(1+y/f)^{-(w+i)}
+\]
 
-**Simulation:** A synchronous coordinator accepts a start date, random seed, and duration of 1–730 days. It invokes eight agent types daily: client profiling, market intelligence, allocation, risk, compliance suitability, execution, rebalancing, and monitoring/audit.
+Clean price equals dirty price less accrued interest. BUY orders execute at ask and SELL orders at bid; settlement includes accrued interest and uses `BigDecimal` arithmetic.
 
-A five-day demonstration against the 50-client dataset produced 40 successful agent execution records and zero failed records. Each agent type ran five times. These are orchestration results, not evidence of 40 trades or completed allocations. Profiling and risk process active accounts and portfolios; market intelligence checks available quote records; allocation validates portfolio valuation; monitoring checks preceding agent executions. Simulation compliance, execution, and rebalancing handlers currently perform no substantive processing. The separate trade API has its own working compliance and execution workflow.
+Quotes are deterministic by seed, instrument and date, using `SplittableRandom` and an FNV-1a-derived key. Synthetic stress applies rating-sensitive yield shifts.
 
-A complete 730-day simulation has not been run or verified.
+Allocation accounts for liquidity reserves and minimum cash, with issuer and sector exposure limits. Rebalancing reduces breached concentrations to 95% of the applicable limit.
 
-## 5. REST API
-All routes use `/api/v1`. Main endpoints include:
-- Clients: `/clients`, `/clients/{clientId}`
-- Portfolios: `/portfolios`, `/portfolios/{portfolioId}`, `/portfolios/client/{clientId}`
-- Instruments: `/instruments`, `/instruments/{instrumentCode}`
-- Market data: `/market/quotes`, `/market/quotes/{instrumentCode}/latest`, `/market/quotes/{instrumentCode}/history`
-- Trading: `POST /trades`
-- Simulations: `/simulations`, `/simulations/{simulationRunId}`
-- Risk: `/risk/assessments`
-- Compliance: `/compliance/decisions`
+## 5. Invariants and Validation
 
-Risk and compliance list endpoints support pagination, with a maximum page size of 100.
+- Approved compliance decision required for every executed trade.
+- Non-negative cash and reconciliation against signed trade movements and coupons.
+- Simulation-run quote isolation and prevention of future-dated market-data access.
+- Idempotency keys and request fingerprints to prevent duplicate submissions.
+- Pessimistic portfolio locking and transactional rollback for concurrent operations.
+- Pre-trade suitability, duration, liquidity, issuer, sector and client-restriction validation.
 
-## 6. Testing and verification
-The latest complete Maven test run reported **564 tests, zero failures, zero errors, and zero skipped tests (BUILD SUCCESS)**.
+The last recorded full test run reported **689 tests, zero failures and zero errors**. Testcontainers cover restrictions, limits, cash, overselling, idempotency, concurrency, rollback, verifier failures and determinism. A live API probe rejected five unsuitable trades without changing cash or holdings.
 
-Additional verification includes a successful five-day simulation, a successful BUY workflow, rejection of an unsuitable proposal, and idempotency replay. The Docker-hosted application started successfully, its Actuator health endpoint returned `UP`, and risk/compliance pagination returned valid page metadata. These results do not establish production readiness or zero breaches over an unexecuted 730-day horizon.
+## 6. Benchmarks and Performance
 
-Run tests from `src/backend`:
+**Environment:** Windows laptop, Docker Desktop, Java 21, PostgreSQL 16.6, synthetic data, seed 42. Timings are from limited runs.
 
-```powershell
-.\mvnw.cmd test
-```
+| Metric | 30 days | 365 days |
+|---|---:|---:|
+| Simulation time | ~28 s | 257–319 s |
+| BUY / SELL orders | 151 / 0 | 311 / 0 |
+| Rejections | 0 | 0 |
+| Minimum cash | ₹78,083 | ₹85,984 |
 
-## 7. Known limitations and future work
-- Simulation compliance, execution, and rebalancing handlers are incomplete.
-- Allocation validates valuation but does not calculate or apply target allocations.
-- Risk coverage is limited to selected liquidity and exposure metrics.
-- No external live market-data integration exists.
-- Simulation execution is synchronous; pause/resume is not implemented.
-- The demonstration universe is limited. All 50 clients share a conservative, capital-preservation profile and 730-day horizon.
-- Only a five-day simulation has been verified; no large-scale performance benchmark is claimed.
-- Overview and Audit Trail frontend workflows remain incomplete.
+Cold-start one-command execution for 30 days takes approximately 100 seconds.
 
-Future work includes completing simulation agents, allocation and rebalancing, expanding risk coverage and market data, and implementing the remaining dashboard workflows.
+**365-day agent time:** Execution 128 s; Risk 57 s; Rebalancing 33 s; Allocation 19 s; other agents under 5 s each. The stress scenario widened a BBB-rated bond's yield from approximately 10% to 13.5%, followed by recovery.
 
-## 8. Use of AI assistance
-ChatGPT assisted with technical guidance, debugging, test design, and implementation review. Code changes and commands were applied and verified in the development environment. Reported capabilities and test results reflect the observed implementation.
+**730-day run:** Completed in 637 seconds simulation time (731 seconds end-to-end), with 491 BUYs, zero SELLs and zero rejections. Minimum cash was INR 81,099. All eight agents completed 730 days; the daily compliance verifier passed every day. Cash reconciled exactly to starting cash plus coupons plus signed trade cash movements.
+
+## 7. Trade-Offs and Scalability
+
+Allocation prioritizes explainability over target-weight optimization; rebalancing is concentration-cap driven. Maturity redemption, comprehensive P&L accounting and a separate compliance approval stage with rollback are not implemented.
+
+Repeated valuation is the primary 10× bottleneck; Execution, Risk and Rebalancing consume approximately 89% of measured agent time. Optimizations include incremental caching, dirty-portfolio tracking, batched quotes and asynchronous processing. The standard demonstration uses 30 days because longer runs exceed the three-minute execution target.
+
+## 8. AI Assistance Audit
+
+Claude (Anthropic) was used selectively for technical clarification, implementation support and debugging. Suggestions were reviewed and validated through code inspection and automated tests. Engineering decisions and final verification remained under candidate oversight.
