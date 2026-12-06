@@ -13,7 +13,7 @@ import java.util.UUID;
 public class AllocationPolicy {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
-    private static final BigDecimal CAP_HEADROOM = new BigDecimal("0.98");
+    private static final BigDecimal CAP_HEADROOM = new BigDecimal("0.90");
 
     public record Option(UUID instrumentId, String issuerCode, String sector,
                          BigDecimal faceValue, BigDecimal askPrice,
