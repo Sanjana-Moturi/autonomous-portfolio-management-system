@@ -89,6 +89,25 @@ public class RiskAssessmentApplicationService {
         return assessPortfolioInternal(portfolioId, valuation, asOf);
     }
 
+    @Transactional
+    public RiskAssessment assessPortfolio(
+            UUID portfolioId,
+            Instant asOf,
+            UUID simulationRunId
+    ) {
+        if (portfolioId == null) {
+            throw new IllegalArgumentException("Portfolio ID is required");
+        }
+
+        Objects.requireNonNull(asOf, "As-of timestamp is required");
+        Objects.requireNonNull(simulationRunId, "Simulation run ID is required");
+
+        PortfolioValuation valuation =
+                valuationService.valuePortfolio(portfolioId, asOf, simulationRunId);
+
+        return assessPortfolioInternal(portfolioId, valuation, asOf);
+    }
+
     private RiskAssessment assessPortfolioInternal(
             UUID portfolioId,
             PortfolioValuation valuation,

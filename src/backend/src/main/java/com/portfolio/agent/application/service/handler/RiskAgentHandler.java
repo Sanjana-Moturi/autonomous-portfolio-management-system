@@ -44,7 +44,7 @@ public class RiskAgentHandler implements AgentHandler {
         var portfolios = portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE);
 
         for (var portfolio : portfolios) {
-            riskAssessmentService.assessPortfolio(portfolio.getId(), asOf);
+            riskAssessmentService.assessPortfolio(portfolio.getId(), asOf, context.simulationRunId());
         }
 
         return portfolios.size();

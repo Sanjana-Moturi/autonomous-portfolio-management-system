@@ -34,6 +34,7 @@ services:
       DB_PASSWORD: local_dev_password
       SPRING_SECURITY_USER_NAME: user
       SPRING_SECURITY_USER_PASSWORD: password
+      APP_SEED_ENABLED: "true"
     ports:
       - "8080:8080"
 
