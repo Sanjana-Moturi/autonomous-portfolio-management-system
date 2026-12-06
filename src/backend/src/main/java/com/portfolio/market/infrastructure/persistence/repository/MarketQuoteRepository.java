@@ -11,6 +11,59 @@ import java.util.UUID;
 public interface MarketQuoteRepository
         extends JpaRepository<MarketQuoteEntity, UUID> {
 
+    // Ordinary market quotes
+
+    boolean existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
+            UUID instrumentId,
+            Instant observedAt
+    );
+
+    Optional<MarketQuoteEntity>
+    findBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
+            UUID instrumentId,
+            Instant observedAt
+    );
+
+    List<MarketQuoteEntity>
+    findAllBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(
+            UUID instrumentId
+    );
+
+    Optional<MarketQuoteEntity>
+    findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(
+            UUID instrumentId
+    );
+
+    Optional<MarketQuoteEntity>
+    findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+            UUID instrumentId,
+            Instant asOf
+    );
+
+    // Simulation-specific market quotes
+
+    Optional<MarketQuoteEntity>
+    findBySimulationRunIdAndInstrumentIdAndObservedAt(
+            UUID simulationRunId,
+            UUID instrumentId,
+            Instant observedAt
+    );
+
+    Optional<MarketQuoteEntity>
+    findFirstBySimulationRunIdAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+            UUID simulationRunId,
+            UUID instrumentId,
+            Instant asOf
+    );
+
+    List<MarketQuoteEntity>
+    findAllBySimulationRunIdAndInstrumentIdOrderByObservedAtDesc(
+            UUID simulationRunId,
+            UUID instrumentId
+    );
+
+    // Legacy methods retained temporarily during caller migration
+
     boolean existsByInstrumentIdAndObservedAt(
             UUID instrumentId,
             Instant observedAt
@@ -28,7 +81,9 @@ public interface MarketQuoteRepository
     Optional<MarketQuoteEntity> findFirstByInstrumentIdOrderByObservedAtDesc(
             UUID instrumentId
     );
-    Optional<MarketQuoteEntity> findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+
+    Optional<MarketQuoteEntity>
+    findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
             UUID instrumentId,
             Instant asOf
     );

@@ -1,10 +1,14 @@
 package com.portfolio.compliance.domain.model;
 
+import com.portfolio.risk.domain.model.PortfolioPosition;
 import com.portfolio.portfolio.domain.model.PortfolioStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 public record TradeSuitabilityContext(
@@ -16,6 +20,7 @@ public record TradeSuitabilityContext(
         BigDecimal currentTotalPortfolioValue,
         BigDecimal existingHoldingQuantity,
         BigDecimal existingHoldingMarketValue,
+        List<PortfolioPosition> portfolioPositions,
         UUID instrumentId,
         String instrumentCode,
         String issuerCode,
@@ -45,6 +50,7 @@ public record TradeSuitabilityContext(
                 existingHoldingMarketValue,
                 "Existing holding market value is required"
         );
+        Objects.requireNonNull(portfolioPositions, "Portfolio positions are required");
         Objects.requireNonNull(instrumentId, "Instrument ID is required");
         Objects.requireNonNull(faceValue, "Face value is required");
         Objects.requireNonNull(accruedInterest, "Accrued interest is required");
@@ -56,6 +62,26 @@ public record TradeSuitabilityContext(
         requireText(instrumentCode, "Instrument code");
         requireText(issuerCode, "Issuer code");
         requireText(sector, "Sector");
+
+        portfolioPositions = List.copyOf(portfolioPositions);
+
+        Set<UUID> positionInstrumentIds = new HashSet<>();
+
+        for (PortfolioPosition position : portfolioPositions) {
+            Objects.requireNonNull(position, "Portfolio position is required");
+
+            if (!portfolioCurrency.equals(position.currency())) {
+                throw new IllegalArgumentException(
+                        "Portfolio position currency must match portfolio currency"
+                );
+            }
+
+            if (!positionInstrumentIds.add(position.instrumentId())) {
+                throw new IllegalArgumentException(
+                        "Portfolio positions must not contain duplicate instruments"
+                );
+            }
+        }
 
         if (availableCash.signum() < 0
                 || currentTotalPortfolioValue.signum() < 0

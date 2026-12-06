@@ -3,8 +3,7 @@ package com.portfolio.agent.application.service.handler;
 import com.portfolio.agent.application.service.AgentExecutionContext;
 import com.portfolio.agent.application.service.AgentHandler;
 import com.portfolio.agent.domain.model.AgentType;
-import com.portfolio.portfolio.domain.model.PortfolioStatus;
-import com.portfolio.portfolio.infrastructure.persistence.repository.PortfolioRepository;
+import com.portfolio.allocation.application.service.AllocationCandidateLoader;
 import com.portfolio.risk.application.service.PortfolioValuationService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,13 +14,14 @@ import java.util.Objects;
 @Component
 public class AllocationAgentHandler implements AgentHandler {
 
-    private final PortfolioRepository portfolioRepository;
+    private final AllocationCandidateLoader candidateLoader;
     private final PortfolioValuationService valuationService;
 
     public AllocationAgentHandler(
-            PortfolioRepository portfolioRepository,
-            PortfolioValuationService valuationService) {
-        this.portfolioRepository = Objects.requireNonNull(portfolioRepository);
+            AllocationCandidateLoader candidateLoader,
+            PortfolioValuationService valuationService
+    ) {
+        this.candidateLoader = Objects.requireNonNull(candidateLoader);
         this.valuationService = Objects.requireNonNull(valuationService);
     }
 
@@ -35,25 +35,39 @@ public class AllocationAgentHandler implements AgentHandler {
     public int execute(AgentExecutionContext context) {
         Objects.requireNonNull(context, "Agent context is required");
 
+        var simulationRunId = Objects.requireNonNull(
+                context.simulationRunId(),
+                "Simulation run ID is required for allocation"
+        );
+
         var asOf = context.simulatedDate()
                 .plusDays(1)
                 .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .minusNanos(1);
 
-        var portfolios = portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE);
+        var portfolios = candidateLoader.load(
+                context.simulatedDate(),
+                simulationRunId
+        );
 
         for (var portfolio : portfolios) {
-            var valuation = valuationService.valuePortfolio(portfolio.getId(), asOf);
+            var valuation = valuationService.valuePortfolio(
+                    portfolio.portfolioId(),
+                    asOf,
+                    simulationRunId
+            );
 
-            if (!portfolio.getBaseCurrency().equals(valuation.currency())) {
+            if (!portfolio.baseCurrency().equals(valuation.currency())) {
                 throw new IllegalStateException(
-                        "Portfolio valuation currency mismatch: " + portfolio.getId());
+                        "Portfolio valuation currency mismatch: "
+                                + portfolio.portfolioId());
             }
 
             if (valuation.totalMarketValue().signum() < 0) {
                 throw new IllegalStateException(
-                        "Portfolio valuation cannot be negative: " + portfolio.getId());
+                        "Portfolio valuation cannot be negative: "
+                                + portfolio.portfolioId());
             }
         }
 

@@ -111,7 +111,7 @@ public class ComplianceEvaluationService {
     @Transactional
     public ComplianceDecision evaluate(TradeProposal proposal) {
         Objects.requireNonNull(proposal, "Trade proposal is required");
-        return evaluateInternal(proposal, null, clock.instant());
+        return evaluateInternal(proposal, null, clock.instant(), null);
     }
 
     @Transactional
@@ -120,7 +120,7 @@ public class ComplianceEvaluationService {
             MarketQuoteEntity quote
     ) {
         Objects.requireNonNull(quote, "Market quote is required");
-        return evaluateInternal(proposal, quote, clock.instant());
+        return evaluateInternal(proposal, quote, clock.instant(), null);
     }
 
     @Transactional
@@ -133,13 +133,29 @@ public class ComplianceEvaluationService {
         Objects.requireNonNull(quote, "Market quote is required");
         Objects.requireNonNull(asOf, "As-of timestamp is required");
 
-        return evaluateInternal(proposal, quote, asOf);
+        return evaluateInternal(proposal, quote, asOf, null);
+    }
+
+    @Transactional
+    public ComplianceDecision evaluate(
+            TradeProposal proposal,
+            MarketQuoteEntity quote,
+            Instant asOf,
+            java.util.UUID simulationRunId
+    ) {
+        Objects.requireNonNull(proposal, "Trade proposal is required");
+        Objects.requireNonNull(quote, "Market quote is required");
+        Objects.requireNonNull(asOf, "As-of timestamp is required");
+        Objects.requireNonNull(simulationRunId, "Simulation run ID is required");
+
+        return evaluateInternal(proposal, quote, asOf, simulationRunId);
     }
 
     private ComplianceDecision evaluateInternal(
             TradeProposal proposal,
             MarketQuoteEntity quote,
-            Instant evaluatedAt
+            Instant evaluatedAt,
+            java.util.UUID simulationRunId
     ) {
         Objects.requireNonNull(proposal, "Trade proposal is required");
 
@@ -169,6 +185,18 @@ public class ComplianceEvaluationService {
                 ).orElseThrow(() -> new ComplianceEvaluationException(
                         "Financial instrument does not exist; trade cannot be approved"
                 ));
+
+        if (quote == null && simulationRunId != null) {
+            quote = marketQuoteRepository
+                    .findFirstBySimulationRunIdAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                            simulationRunId,
+                            instrument.getId(),
+                            evaluatedAt
+                    )
+                    .orElseThrow(() -> new ComplianceEvaluationException(
+                            "Simulation market quote is missing; trade cannot be approved"
+                    ));
+        }
 
         if (quote == null) {
             quote = marketQuoteRepository
@@ -200,10 +228,11 @@ public class ComplianceEvaluationService {
                 .orElse(BigDecimal.ZERO);
 
         PortfolioValuation valuation =
-                portfolioValuationService.valuePortfolio(
-                        portfolio.getId(),
-                        evaluatedAt
-                );
+                simulationRunId == null
+                        ? portfolioValuationService.valuePortfolio(
+                                portfolio.getId(), evaluatedAt)
+                        : portfolioValuationService.valuePortfolio(
+                                portfolio.getId(), evaluatedAt, simulationRunId);
 
         if (!valuation.portfolioId().equals(portfolio.getId())
                 || !valuation.clientId().equals(portfolio.getClientId())
@@ -234,6 +263,7 @@ public class ComplianceEvaluationService {
                 valuation.totalMarketValue(),
                 existingHoldingQuantity,
                 existingHoldingMarketValue,
+                valuation.positions(),
                 instrument.getId(),
                 instrument.getInstrumentCode(),
                 instrument.getIssuerCode(),

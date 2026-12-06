@@ -89,7 +89,7 @@ public class TradeSubmissionService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
 public TradeSubmissionResult submit(SubmitTradeCommand command) {
-        return submitInternal(command, null);
+        return submitInternal(command, null, null);
 }
 
 @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -98,12 +98,24 @@ public TradeSubmissionResult submit(
         Instant asOf
 ) {
         Objects.requireNonNull(asOf, "As-of timestamp is required");
-        return submitInternal(command, asOf);
+        return submitInternal(command, asOf, null);
+}
+
+@Transactional(isolation = Isolation.READ_COMMITTED)
+public TradeSubmissionResult submit(
+        SubmitTradeCommand command,
+        Instant asOf,
+        java.util.UUID simulationRunId
+) {
+    Objects.requireNonNull(asOf, "As-of timestamp is required");
+    Objects.requireNonNull(simulationRunId, "Simulation run ID is required");
+    return submitInternal(command, asOf, simulationRunId);
 }
 
 private TradeSubmissionResult submitInternal(
         SubmitTradeCommand command,
-        Instant asOf
+        Instant asOf,
+        java.util.UUID simulationRunId
 ) {
         validateCommand(command);
 
@@ -167,7 +179,15 @@ private TradeSubmissionResult submitInternal(
 
 MarketQuoteEntity quote;
 
-if (asOf == null) {
+if (simulationRunId != null) {
+    quote = marketQuoteRepository
+            .findFirstBySimulationRunIdAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                    simulationRunId,
+                    command.instrumentId(),
+                    asOf
+            )
+            .orElse(null);
+} else if (asOf == null) {
     quote = marketQuoteRepository
             .findFirstByInstrumentIdOrderByObservedAtDesc(
                     command.instrumentId()
@@ -270,7 +290,9 @@ if (quote.getObservedAt() == null
                 executablePrice
         );
 
-        ComplianceDecision decision = asOf == null
+        ComplianceDecision decision = simulationRunId != null
+        ? complianceEvaluationService.evaluate(proposal, quote, asOf, simulationRunId)
+        : asOf == null
         ? complianceEvaluationService.evaluate(proposal, quote)
         : complianceEvaluationService.evaluate(proposal, quote, asOf);
 

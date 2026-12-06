@@ -7,11 +7,13 @@ import com.portfolio.compliance.domain.model.ComplianceViolation;
 import com.portfolio.compliance.domain.model.TradeProposal;
 import com.portfolio.compliance.domain.model.TradeSide;
 import com.portfolio.compliance.domain.model.TradeSuitabilityContext;
+import com.portfolio.risk.domain.model.PortfolioPosition;
 import com.portfolio.portfolio.domain.model.PortfolioStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -43,8 +45,8 @@ class TradeSuitabilityEvaluatorTest {
                             new BigDecimal("10000"),
                             new BigDecimal("15"),
                             new BigDecimal("10"),
-                            new BigDecimal("25"),
                             new BigDecimal("40"),
+                            new BigDecimal("60"),
                             new BigDecimal("5"));
 
             context = createContext(
@@ -84,6 +86,18 @@ class TradeSuitabilityEvaluatorTest {
                             currentTotalPortfolioValue,
                             holdingQuantity,
                             existingHoldingMarketValue,
+                            holdingQuantity.signum() > 0
+                                    ? List.of(new PortfolioPosition(
+                                            instrumentId,
+                                            "ISSUER-001",
+                                            "GOVERNMENT",
+                                            "AAA",
+                                            portfolioCurrency,
+                                            holdingQuantity,
+                                            new BigDecimal("1000"),
+                                            new BigDecimal("100"),
+                                            Instant.EPOCH))
+                                    : List.of(),
                             instrumentId,
                             "BOND-001",
                             "ISSUER-001",
@@ -96,6 +110,22 @@ class TradeSuitabilityEvaluatorTest {
                             LocalDate.now());
     }
 
+    private ClientSuitabilityProfile profileWithExposureLimits(
+            BigDecimal maxIssuerExposure,
+            BigDecimal maxSectorExposure) {
+        return new ClientSuitabilityProfile(
+                clientId,
+                RiskTolerance.MODERATE,
+                InvestmentObjective.INCOME,
+                365,
+                "INR",
+                new BigDecimal("10000"),
+                new BigDecimal("15"),
+                new BigDecimal("10"),
+                maxIssuerExposure,
+                maxSectorExposure,
+                new BigDecimal("5"));
+    }
     private TradeProposal proposal(TradeSide side, BigDecimal quantity,
                     BigDecimal price) {
             return new TradeProposal(
@@ -106,6 +136,51 @@ class TradeSuitabilityEvaluatorTest {
                             price);
     }
 
+    @Test
+    void shouldRejectBuyWhenMaximumSingleIssuerExposureIsBreached() {
+        ClientSuitabilityProfile restrictedProfile = profileWithExposureLimits(
+                new BigDecimal("35"),
+                new BigDecimal("60"));
+
+        assertThat(evaluator.evaluate(
+                proposal(TradeSide.BUY, BigDecimal.TEN, new BigDecimal("98")),
+                restrictedProfile,
+                context))
+                .extracting(ComplianceViolation::code)
+                .contains("MAX_SINGLE_ISSUER_EXPOSURE_BREACH")
+                .doesNotContain("MAX_SECTOR_EXPOSURE_BREACH");
+    }
+
+    @Test
+    void shouldRejectBuyWhenMaximumSectorExposureIsBreached() {
+        ClientSuitabilityProfile restrictedProfile = profileWithExposureLimits(
+                new BigDecimal("60"),
+                new BigDecimal("35"));
+
+        assertThat(evaluator.evaluate(
+                proposal(TradeSide.BUY, BigDecimal.TEN, new BigDecimal("98")),
+                restrictedProfile,
+                context))
+                .extracting(ComplianceViolation::code)
+                .contains("MAX_SECTOR_EXPOSURE_BREACH")
+                .doesNotContain("MAX_SINGLE_ISSUER_EXPOSURE_BREACH");
+    }
+
+    @Test
+    void shouldAllowSellWhenProjectedExposureFallsWithinLimits() {
+        ClientSuitabilityProfile restrictedProfile = profileWithExposureLimits(
+                new BigDecimal("25"),
+                new BigDecimal("40"));
+
+        assertThat(evaluator.evaluate(
+                proposal(TradeSide.SELL, new BigDecimal("25"), new BigDecimal("98")),
+                restrictedProfile,
+                context))
+                .extracting(ComplianceViolation::code)
+                .doesNotContain(
+                        "MAX_SINGLE_ISSUER_EXPOSURE_BREACH",
+                        "MAX_SECTOR_EXPOSURE_BREACH");
+    }
     @Test
     void shouldApproveSuitableBuyWhenNoViolationsExist() {
             assertThat(evaluator.evaluate(
@@ -153,8 +228,8 @@ class TradeSuitabilityEvaluatorTest {
                             new BigDecimal("10000"),
                             new BigDecimal("15"),
                             new BigDecimal("10"),
-                            new BigDecimal("25"),
                             new BigDecimal("40"),
+                            new BigDecimal("60"),
                             new BigDecimal("5"));
 
             assertThat(evaluator.evaluate(
@@ -293,8 +368,8 @@ class TradeSuitabilityEvaluatorTest {
                             BigDecimal.ZERO,
                             new BigDecimal("15"),
                             BigDecimal.ZERO,
-                            new BigDecimal("25"),
-                            new BigDecimal("40"),
+                            new BigDecimal("100"),
+                            new BigDecimal("100"),
                             new BigDecimal("5"));
 
             assertThat(evaluator.evaluate(
@@ -370,8 +445,8 @@ class TradeSuitabilityEvaluatorTest {
                             new BigDecimal("10000"),
                             new BigDecimal("15"),
                             new BigDecimal("65"),
-                            new BigDecimal("25"),
                             new BigDecimal("40"),
+                            new BigDecimal("60"),
                             new BigDecimal("5"));
 
             assertThat(evaluator.evaluate(
@@ -391,8 +466,8 @@ class TradeSuitabilityEvaluatorTest {
                 BigDecimal.ZERO,
                 new BigDecimal("15"),
                 BigDecimal.ZERO,
-                new BigDecimal("25"),
-                new BigDecimal("40"),
+                new BigDecimal("100"),
+                new BigDecimal("100"),
                 new BigDecimal("5"));
     }
 

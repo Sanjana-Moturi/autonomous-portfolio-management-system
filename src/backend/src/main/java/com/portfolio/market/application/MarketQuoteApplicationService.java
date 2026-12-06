@@ -48,7 +48,7 @@ public class MarketQuoteApplicationService {
                     "Market quotes cannot be created for inactive instruments");
         }
 
-        if (quoteRepository.existsByInstrumentIdAndObservedAt(
+        if (quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrument.getId(), command.observedAt())) {
             throw new DuplicateMarketQuoteException(
                     "A quote already exists for this instrument and timestamp");
@@ -87,7 +87,7 @@ public class MarketQuoteApplicationService {
         FinancialInstrumentEntity instrument = findInstrument(instrumentCode);
 
         MarketQuoteEntity quote = quoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrument.getId())
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrument.getId())
                 .orElseThrow(() -> new MarketQuoteNotFoundException(
                         "No market quotes found for instrument '"
                                 + instrumentCode + "'"));
@@ -105,7 +105,7 @@ public class MarketQuoteApplicationService {
         FinancialInstrumentEntity instrument = findInstrument(instrumentCode);
 
         MarketQuoteEntity quote = quoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrument.getId(),
                         asOf
                 )
@@ -124,7 +124,7 @@ public class MarketQuoteApplicationService {
         FinancialInstrumentEntity instrument = findInstrument(instrumentCode);
 
         return quoteRepository
-                .findAllByInstrumentIdOrderByObservedAtDesc(instrument.getId())
+                .findAllBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrument.getId())
                 .stream()
                 .map(quote -> toDetails(
                         quote, instrument.getInstrumentCode()))

@@ -1,10 +1,9 @@
 package com.portfolio.agent.application.service.handler;
 
 import com.portfolio.agent.application.service.AgentExecutionContext;
+import com.portfolio.allocation.application.service.AllocationCandidateLoader;
 import com.portfolio.portfolio.domain.model.Portfolio;
 import com.portfolio.portfolio.domain.model.PortfolioStatus;
-import com.portfolio.portfolio.infrastructure.persistence.entity.PortfolioEntity;
-import com.portfolio.portfolio.infrastructure.persistence.repository.PortfolioRepository;
 import com.portfolio.risk.application.service.PortfolioValuationService;
 import com.portfolio.risk.domain.model.PortfolioValuation;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,102 +18,144 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 class AllocationAgentHandlerTest {
 
-    private PortfolioRepository portfolioRepository;
+    private AllocationCandidateLoader candidateLoader;
     private PortfolioValuationService valuationService;
     private AllocationAgentHandler handler;
 
     @BeforeEach
     void setUp() {
-        portfolioRepository = mock(PortfolioRepository.class);
+        candidateLoader = mock(AllocationCandidateLoader.class);
         valuationService = mock(PortfolioValuationService.class);
-        handler = new AllocationAgentHandler(portfolioRepository, valuationService);
+
+        handler = new AllocationAgentHandler(
+                candidateLoader,
+                valuationService
+        );
     }
 
     @Test
-    void shouldValueEveryActivePortfolioAndReturnPortfolioCount() {
+    void shouldValueEveryLoadedPortfolioUsingSameSimulationRunAndReturnCount() {
         LocalDate date = LocalDate.of(2026, 12, 5);
+        UUID runId = UUID.randomUUID();
         Portfolio first = createPortfolio("PORT-001");
         Portfolio second = createPortfolio("PORT-002");
 
-        when(portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE))
+        when(candidateLoader.load(date, runId))
                 .thenReturn(List.of(
-                        PortfolioEntity.fromDomain(first),
-                        PortfolioEntity.fromDomain(second)
+                        candidates(first),
+                        candidates(second)
                 ));
 
-        when(valuationService.valuePortfolio(first.getId(), endOfDay(date)))
+        when(valuationService.valuePortfolio(
+                first.getId(), endOfDay(date), runId))
                 .thenReturn(createValuation(first, "INR"));
 
-        when(valuationService.valuePortfolio(second.getId(), endOfDay(date)))
+        when(valuationService.valuePortfolio(
+                second.getId(), endOfDay(date), runId))
                 .thenReturn(createValuation(second, "INR"));
 
-        assertEquals(2, handler.execute(createContext(date)));
+        assertEquals(2, handler.execute(createContext(date, runId)));
 
-        verify(valuationService).valuePortfolio(first.getId(), endOfDay(date));
-        verify(valuationService).valuePortfolio(second.getId(), endOfDay(date));
+        verify(candidateLoader).load(date, runId);
+        verify(valuationService).valuePortfolio(
+                first.getId(), endOfDay(date), runId);
+        verify(valuationService).valuePortfolio(
+                second.getId(), endOfDay(date), runId);
     }
 
     @Test
-    void shouldUseEndOfDayUtcForHistoricalValuation() {
+    void shouldUseEndOfDayUtcForSimulationValuation() {
         LocalDate date = LocalDate.of(2026, 12, 5);
+        UUID runId = UUID.randomUUID();
         Portfolio portfolio = createPortfolio("PORT-003");
 
-        when(portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE))
-                .thenReturn(List.of(PortfolioEntity.fromDomain(portfolio)));
+        when(candidateLoader.load(date, runId))
+                .thenReturn(List.of(candidates(portfolio)));
 
-        when(valuationService.valuePortfolio(portfolio.getId(), endOfDay(date)))
+        when(valuationService.valuePortfolio(
+                portfolio.getId(), endOfDay(date), runId))
                 .thenReturn(createValuation(portfolio, "INR"));
 
-        handler.execute(createContext(date));
+        handler.execute(createContext(date, runId));
 
         verify(valuationService).valuePortfolio(
                 portfolio.getId(),
-                Instant.parse("2026-12-05T23:59:59.999999999Z")
+                Instant.parse("2026-12-05T23:59:59.999999999Z"),
+                runId
         );
     }
 
     @Test
     void shouldRejectPortfolioValuationCurrencyMismatch() {
         LocalDate date = LocalDate.of(2026, 12, 5);
+        UUID runId = UUID.randomUUID();
         Portfolio portfolio = createPortfolio("PORT-004");
 
-        when(portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE))
-                .thenReturn(List.of(PortfolioEntity.fromDomain(portfolio)));
+        when(candidateLoader.load(date, runId))
+                .thenReturn(List.of(candidates(portfolio)));
 
-        when(valuationService.valuePortfolio(portfolio.getId(), endOfDay(date)))
+        when(valuationService.valuePortfolio(
+                portfolio.getId(), endOfDay(date), runId))
                 .thenReturn(createValuation(portfolio, "USD"));
 
         assertThrows(
                 IllegalStateException.class,
-                () -> handler.execute(createContext(date))
+                () -> handler.execute(createContext(date, runId))
         );
     }
 
     @Test
-    void shouldReturnZeroWhenNoActivePortfoliosExist() {
+    void shouldReturnZeroWhenNoAllocationCandidatesExist() {
         LocalDate date = LocalDate.of(2026, 12, 5);
+        UUID runId = UUID.randomUUID();
 
-        when(portfolioRepository.findAllByStatus(PortfolioStatus.ACTIVE))
-                .thenReturn(List.of());
+        when(candidateLoader.load(date, runId)).thenReturn(List.of());
 
-        assertEquals(0, handler.execute(createContext(date)));
+        assertEquals(0, handler.execute(createContext(date, runId)));
 
-        verify(valuationService, never()).valuePortfolio(
-                org.mockito.ArgumentMatchers.any(UUID.class),
-                org.mockito.ArgumentMatchers.any(Instant.class)
-        );
+        verify(candidateLoader).load(date, runId);
+        verifyNoInteractions(valuationService);
     }
 
     @Test
     void shouldRejectNullExecutionContext() {
-        assertThrows(NullPointerException.class, () -> handler.execute(null));
+        assertThrows(
+                NullPointerException.class,
+                () -> handler.execute(null)
+        );
+
+        verifyNoInteractions(candidateLoader, valuationService);
+    }
+
+    @Test
+void shouldRejectMissingSimulationRunId() {
+    assertThrows(
+            NullPointerException.class,
+            () -> new AgentExecutionContext(
+                    null,
+                    0,
+                    LocalDate.of(2026, 12, 5),
+                    null,
+                    null
+            )
+    );
+
+    verifyNoInteractions(candidateLoader, valuationService);
+}
+
+    private static AllocationCandidateLoader.PortfolioAllocationCandidates candidates(
+            Portfolio portfolio
+    ) {
+        return new AllocationCandidateLoader.PortfolioAllocationCandidates(
+                portfolio.getId(),
+                portfolio.getClientId(),
+                portfolio.getBaseCurrency(),
+                List.of()
+        );
     }
 
     private static Portfolio createPortfolio(String code) {
@@ -143,9 +184,12 @@ class AllocationAgentHandlerTest {
         );
     }
 
-    private static AgentExecutionContext createContext(LocalDate date) {
+    private static AgentExecutionContext createContext(
+            LocalDate date,
+            UUID runId
+    ) {
         return new AgentExecutionContext(
-                UUID.randomUUID(),
+                runId,
                 0,
                 date,
                 null,

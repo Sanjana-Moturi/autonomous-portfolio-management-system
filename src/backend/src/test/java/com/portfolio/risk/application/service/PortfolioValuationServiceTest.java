@@ -25,6 +25,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -95,8 +97,9 @@ class PortfolioValuationServiceTest {
         when(clock.instant()).thenReturn(valuationTime);
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.of(quote));
+        .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                instrumentId, valuationTime))
+        .thenReturn(Optional.of(quote));
 
         when(quote.getCleanPrice()).thenReturn(
                 new BigDecimal("98.5")
@@ -333,8 +336,9 @@ class PortfolioValuationServiceTest {
         when(instrument.getInstrumentCode()).thenReturn("BOND-001");
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
-                .thenReturn(Optional.empty());
+        .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                eq(instrumentId), any()))
+        .thenReturn(Optional.empty());
 
         assertThrows(
                 PortfolioValuationException.class,
@@ -388,7 +392,7 @@ class PortfolioValuationServiceTest {
         when(instrument.isActive()).thenReturn(true);
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 )).thenReturn(Optional.of(quote));
@@ -414,7 +418,7 @@ class PortfolioValuationServiceTest {
         );
 
         verify(marketQuoteRepository)
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 );
@@ -457,7 +461,7 @@ class PortfolioValuationServiceTest {
         when(instrument.getInstrumentCode()).thenReturn("BOND-001");
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 )).thenReturn(Optional.empty());
@@ -468,7 +472,7 @@ class PortfolioValuationServiceTest {
         );
 
         verify(marketQuoteRepository)
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 );

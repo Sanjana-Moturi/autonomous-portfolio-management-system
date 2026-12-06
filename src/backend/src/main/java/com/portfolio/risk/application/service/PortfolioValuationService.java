@@ -1,4 +1,3 @@
-
 package com.portfolio.risk.application.service;
 
 import com.portfolio.instrument.infrastructure.persistence.entity.FinancialInstrumentEntity;
@@ -48,7 +47,12 @@ public class PortfolioValuationService {
 
     @Transactional(readOnly = true)
     public PortfolioValuation valuePortfolio(UUID portfolioId) {
-        return valuePortfolioInternal(portfolioId, clock.instant(), false);
+        return valuePortfolioInternal(
+                portfolioId,
+                clock.instant(),
+                QuoteScope.ORDINARY,
+                null
+        );
     }
 
     @Transactional(readOnly = true)
@@ -57,13 +61,37 @@ public class PortfolioValuationService {
             Instant asOf
     ) {
         Objects.requireNonNull(asOf, "As-of timestamp is required");
-        return valuePortfolioInternal(portfolioId, asOf, true);
+
+        return valuePortfolioInternal(
+                portfolioId,
+                asOf,
+                QuoteScope.ORDINARY,
+                null
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PortfolioValuation valuePortfolio(
+            UUID portfolioId,
+            Instant asOf,
+            UUID simulationRunId
+    ) {
+        Objects.requireNonNull(asOf, "As-of timestamp is required");
+        Objects.requireNonNull(simulationRunId, "Simulation run ID is required");
+
+        return valuePortfolioInternal(
+                portfolioId,
+                asOf,
+                QuoteScope.SIMULATION,
+                simulationRunId
+        );
     }
 
     private PortfolioValuation valuePortfolioInternal(
             UUID portfolioId,
             Instant asOf,
-            boolean historical
+            QuoteScope quoteScope,
+            UUID simulationRunId
     ) {
         if (portfolioId == null) {
             throw new IllegalArgumentException("Portfolio ID is required");
@@ -101,21 +129,19 @@ public class PortfolioValuationService {
                 );
             }
 
-            MarketQuoteEntity quote = (historical
-                    ? marketQuoteRepository
-                            .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
-                                    instrument.getId(),
-                                    asOf
-                            )
-                    : marketQuoteRepository
-                            .findFirstByInstrumentIdOrderByObservedAtDesc(
-                                    instrument.getId()
-                            ))
-                    .orElseThrow(() -> new PortfolioValuationException(
-                            "Market quote not found for instrument: "
-                                    + instrument.getInstrumentCode()
-                                    + (historical ? " at or before " + asOf : "")
-                    ));
+            MarketQuoteEntity quote = findQuote(
+                    instrument.getId(),
+                    asOf,
+                    quoteScope,
+                    simulationRunId
+            ).orElseThrow(() -> new PortfolioValuationException(
+                    "Market quote not found for instrument: "
+                            + instrument.getInstrumentCode()
+                            + " at or before " + asOf
+                            + (quoteScope == QuoteScope.SIMULATION
+                            ? " in simulation run " + simulationRunId
+                            : "")
+            ));
 
             positions.add(new PortfolioPosition(
                     instrument.getId(),
@@ -138,5 +164,32 @@ public class PortfolioValuationService {
                 positions,
                 asOf
         );
+    }
+
+    private java.util.Optional<MarketQuoteEntity> findQuote(
+            UUID instrumentId,
+            Instant asOf,
+            QuoteScope quoteScope,
+            UUID simulationRunId
+    ) {
+        if (quoteScope == QuoteScope.SIMULATION) {
+            return marketQuoteRepository
+                    .findFirstBySimulationRunIdAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                            simulationRunId,
+                            instrumentId,
+                            asOf
+                    );
+        }
+
+        return marketQuoteRepository
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                        instrumentId,
+                        asOf
+                );
+    }
+
+    private enum QuoteScope {
+        ORDINARY,
+        SIMULATION
     }
 }

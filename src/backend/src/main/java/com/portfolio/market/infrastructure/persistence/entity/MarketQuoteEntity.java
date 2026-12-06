@@ -10,10 +10,6 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "market_quotes",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uq_instrument_quote_time",
-                columnNames = {"instrument_id", "observed_at"}
-        ),
         indexes = @Index(
                 name = "idx_market_quotes_instrument_time",
                 columnList = "instrument_id, observed_at DESC"
@@ -26,6 +22,9 @@ public class MarketQuoteEntity {
 
     @Column(name = "instrument_id", nullable = false)
     private UUID instrumentId;
+
+    @Column(name = "simulation_run_id")
+    private UUID simulationRunId;
 
     @Column(name = "observed_at", nullable = false)
     private Instant observedAt;
@@ -55,10 +54,18 @@ public class MarketQuoteEntity {
     }
 
     public static MarketQuoteEntity fromDomain(MarketQuote quote) {
+        return fromDomain(quote, null);
+    }
+
+    public static MarketQuoteEntity fromDomain(
+            MarketQuote quote,
+            UUID simulationRunId
+    ) {
         MarketQuoteEntity entity = new MarketQuoteEntity();
 
         entity.id = quote.getId();
         entity.instrumentId = quote.getInstrumentId();
+        entity.simulationRunId = simulationRunId;
         entity.observedAt = quote.getObservedAt();
         entity.cleanPrice = quote.getCleanPrice();
         entity.accruedInterest = quote.getAccruedInterest();
@@ -97,6 +104,10 @@ public class MarketQuoteEntity {
 
     public UUID getInstrumentId() {
         return instrumentId;
+    }
+
+    public UUID getSimulationRunId() {
+        return simulationRunId;
     }
 
     public Instant getObservedAt() {

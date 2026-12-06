@@ -57,7 +57,7 @@ class MarketQuoteApplicationServiceTest {
         when(instrumentRepository.findByInstrumentCode("BOND-001"))
                 .thenReturn(Optional.of(instrument));
         stubInstrumentForCreation();
-        when(quoteRepository.existsByInstrumentIdAndObservedAt(
+        when(quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrumentId, command.observedAt())).thenReturn(false);
         when(quoteRepository.saveAndFlush(any(MarketQuoteEntity.class)))
                 .thenAnswer(invocation -> {
@@ -95,7 +95,7 @@ class MarketQuoteApplicationServiceTest {
         when(instrumentRepository.findByInstrumentCode("BOND-001"))
                 .thenReturn(Optional.of(instrument));
         stubInstrumentForCreation();
-        when(quoteRepository.existsByInstrumentIdAndObservedAt(
+        when(quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrumentId, command.observedAt())).thenReturn(false);
 
         when(quoteRepository.saveAndFlush(any(MarketQuoteEntity.class)))
@@ -151,7 +151,7 @@ class MarketQuoteApplicationServiceTest {
         when(instrumentRepository.findByInstrumentCode("BOND-001"))
                 .thenReturn(Optional.of(instrument));
         stubInstrumentForQuoteWrite();
-        when(quoteRepository.existsByInstrumentIdAndObservedAt(
+        when(quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrumentId, command.observedAt())).thenReturn(true);
 
         assertThrows(
@@ -168,7 +168,7 @@ class MarketQuoteApplicationServiceTest {
         when(instrumentRepository.findByInstrumentCode("BOND-001"))
                 .thenReturn(Optional.of(instrument));
         stubInstrumentForQuoteWrite();
-        when(quoteRepository.existsByInstrumentIdAndObservedAt(
+        when(quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrumentId, command.observedAt())).thenReturn(false);
         when(quoteRepository.saveAndFlush(any(MarketQuoteEntity.class)))
                 .thenThrow(new DataIntegrityViolationException(
@@ -193,7 +193,7 @@ class MarketQuoteApplicationServiceTest {
         when(instrumentRepository.findByInstrumentCode("BOND-001"))
                 .thenReturn(Optional.of(instrument));
         stubInstrumentForQuoteWrite();
-        when(quoteRepository.existsByInstrumentIdAndObservedAt(
+        when(quoteRepository.existsBySimulationRunIdIsNullAndInstrumentIdAndObservedAt(
                 instrumentId, command.observedAt())).thenReturn(false);
 
         DataIntegrityViolationException databaseException =
@@ -217,7 +217,7 @@ class MarketQuoteApplicationServiceTest {
                 .thenReturn(Optional.of(instrument));
         stubInstrumentWithCode();
         when(quoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrumentId))
                 .thenReturn(Optional.of(entity));
 
         var result = service.getLatestQuote("BOND-001");
@@ -233,7 +233,7 @@ class MarketQuoteApplicationServiceTest {
                 .thenReturn(Optional.of(instrument));
         stubInstrumentId();
         when(quoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrumentId))
                 .thenReturn(Optional.empty());
 
         assertThrows(
@@ -251,7 +251,7 @@ class MarketQuoteApplicationServiceTest {
         stubInstrumentWithCode();
 
         when(quoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 ))
@@ -264,7 +264,7 @@ class MarketQuoteApplicationServiceTest {
         assertEquals(entity.getObservedAt(), result.observedAt());
 
         verify(quoteRepository)
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 );
@@ -279,7 +279,7 @@ class MarketQuoteApplicationServiceTest {
         stubInstrumentId();
 
         when(quoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         instrumentId,
                         asOf
                 ))
@@ -314,7 +314,7 @@ class MarketQuoteApplicationServiceTest {
         );
 
         verify(quoteRepository, never())
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         any(UUID.class),
                         any(Instant.class)
                 );
@@ -329,7 +329,7 @@ class MarketQuoteApplicationServiceTest {
                 .thenReturn(Optional.of(instrument));
         stubInstrumentWithCode();
         when(quoteRepository
-                .findAllByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                .findAllBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrumentId))
                 .thenReturn(List.of(first, second));
 
         var result = service.getQuoteHistory("BOND-001");
@@ -337,7 +337,7 @@ class MarketQuoteApplicationServiceTest {
         assertEquals(2, result.size());
         assertEquals("BOND-001", result.get(0).instrumentCode());
         verify(quoteRepository)
-                .findAllByInstrumentIdOrderByObservedAtDesc(instrumentId);
+                .findAllBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrumentId);
     }
 
     @Test
@@ -346,7 +346,7 @@ class MarketQuoteApplicationServiceTest {
                 .thenReturn(Optional.of(instrument));
         stubInstrumentId();
         when(quoteRepository
-                .findAllByInstrumentIdOrderByObservedAtDesc(instrumentId))
+                .findAllBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(instrumentId))
                 .thenReturn(List.of());
 
         var result = service.getQuoteHistory("BOND-001");
@@ -393,7 +393,7 @@ class MarketQuoteApplicationServiceTest {
                 BigDecimal.ZERO,
                 new BigDecimal("102.4"),
                 new BigDecimal("102.6"),
-                new BigDecimal("0.075"),
+                new BigDecimal("7.5"),
                 "TEST_FEED"
         );
     }
@@ -428,7 +428,7 @@ class MarketQuoteApplicationServiceTest {
         when(entity.getAccruedInterest()).thenReturn(BigDecimal.ZERO);
         when(entity.getBidPrice()).thenReturn(new BigDecimal("102.4"));
         when(entity.getAskPrice()).thenReturn(new BigDecimal("102.6"));
-        when(entity.getYieldToMaturity()).thenReturn(new BigDecimal("0.075"));
+        when(entity.getYieldToMaturity()).thenReturn(new BigDecimal("7.5"));
         when(entity.getSource()).thenReturn("TEST_FEED");
         when(entity.getCreatedAt()).thenReturn(Instant.now());
 

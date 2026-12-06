@@ -6,6 +6,7 @@ import com.portfolio.compliance.domain.model.TradeProposal;
 import com.portfolio.compliance.domain.model.TradeSide;
 import com.portfolio.compliance.domain.model.TradeSuitabilityContext;
 import com.portfolio.portfolio.domain.model.PortfolioStatus;
+import com.portfolio.risk.domain.model.PortfolioPosition;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -91,19 +92,9 @@ public class TradeSuitabilityEvaluator {
                 .divide(ONE_HUNDRED, SETTLEMENT_SCALE, RoundingMode.HALF_UP);
 
         if (proposal.side() == TradeSide.BUY) {
-            evaluateBuy(
-                    proposal,
-                    profile,
-                    context,
-                    settlementValue,
-                    violations);
+            evaluateBuy(proposal, profile, context, settlementValue, violations);
         } else {
-            evaluateSell(
-                    proposal,
-                    profile,
-                    context,
-                    settlementValue,
-                    violations);
+            evaluateSell(proposal, profile, context, settlementValue, violations);
         }
 
         return List.copyOf(violations);
@@ -136,10 +127,11 @@ public class TradeSuitabilityEvaluator {
                 .add(purchaseMarketValue);
 
         evaluateProjectedCashConstraints(
-                profile,
-                projectedCash,
-                projectedPortfolioValue,
-                violations);
+                profile, projectedCash, projectedPortfolioValue, violations);
+
+        evaluateProjectedExposureConstraints(
+                profile, context, projectedPortfolioValue,
+                purchaseMarketValue, violations);
     }
 
     private void evaluateSell(
@@ -171,10 +163,58 @@ public class TradeSuitabilityEvaluator {
                 .subtract(soldHoldingMarketValue);
 
         evaluateProjectedCashConstraints(
-                profile,
-                projectedCash,
-                projectedPortfolioValue,
-                violations);
+                profile, projectedCash, projectedPortfolioValue, violations);
+
+        evaluateProjectedExposureConstraints(
+                profile, context, projectedPortfolioValue,
+                soldHoldingMarketValue.negate(), violations);
+    }
+
+    private void evaluateProjectedExposureConstraints(
+            ClientSuitabilityProfile profile,
+            TradeSuitabilityContext context,
+            BigDecimal projectedPortfolioValue,
+            BigDecimal exposureChange,
+            List<ComplianceViolation> violations
+    ) {
+        if (projectedPortfolioValue.signum() <= 0) {
+            return;
+        }
+
+        BigDecimal currentIssuerExposure = context.portfolioPositions().stream()
+                .filter(position -> position.issuerCode().equals(context.issuerCode()))
+                .map(PortfolioPosition::marketValue)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal currentSectorExposure = context.portfolioPositions().stream()
+                .filter(position -> position.sector().equals(context.sector()))
+                .map(PortfolioPosition::marketValue)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal projectedIssuerExposure = currentIssuerExposure.add(exposureChange);
+        BigDecimal projectedSectorExposure = currentSectorExposure.add(exposureChange);
+
+        BigDecimal projectedIssuerPercentage = projectedIssuerExposure
+                .multiply(ONE_HUNDRED)
+                .divide(projectedPortfolioValue, CALCULATION_SCALE, RoundingMode.HALF_UP);
+
+        BigDecimal projectedSectorPercentage = projectedSectorExposure
+                .multiply(ONE_HUNDRED)
+                .divide(projectedPortfolioValue, CALCULATION_SCALE, RoundingMode.HALF_UP);
+
+        if (projectedIssuerPercentage.compareTo(
+                profile.maxSingleIssuerExposurePct()) > 0) {
+            violations.add(new ComplianceViolation(
+                    "MAX_SINGLE_ISSUER_EXPOSURE_BREACH",
+                    "The proposed trade would exceed the client's maximum single-issuer exposure"));
+        }
+
+        if (projectedSectorPercentage.compareTo(
+                profile.maxSectorExposurePct()) > 0) {
+            violations.add(new ComplianceViolation(
+                    "MAX_SECTOR_EXPOSURE_BREACH",
+                    "The proposed trade would exceed the client's maximum sector exposure"));
+        }
     }
 
     private void evaluateProjectedCashConstraints(
