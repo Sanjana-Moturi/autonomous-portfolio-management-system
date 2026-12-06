@@ -104,8 +104,7 @@ public class SimulationQuoteGenerator {
     }
 
     private double yieldPercent(FinancialInstrument instrument, long seed, LocalDate date) {
-        long key = instrument.getId().getMostSignificantBits()
-                ^ instrument.getId().getLeastSignificantBits();
+        long key = stableKey(instrument.getInstrumentCode());
 
         SplittableRandom params = new SplittableRandom(mix(seed ^ key));
         double phase1 = params.nextDouble() * 2 * Math.PI;
@@ -128,6 +127,15 @@ public class SimulationQuoteGenerator {
         return Math.max(MIN_YIELD_PERCENT, value);
     }
 
+    /** FNV-1a 64-bit hash of the instrument code: stable across databases and restarts. */
+    private static long stableKey(String code) {
+        long h = 0xcbf29ce484222325L;
+        for (byte b : code.getBytes(StandardCharsets.UTF_8)) {
+            h ^= (b & 0xff);
+            h *= 0x100000001b3L;
+        }
+        return h;
+    }
     private static double halfSpread(String ratingCode) {
         if (ratingCode.startsWith("AAA")) return 0.10;
         if (ratingCode.startsWith("AA")) return 0.15;
