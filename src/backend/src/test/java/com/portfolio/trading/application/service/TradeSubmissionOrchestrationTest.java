@@ -226,7 +226,7 @@ class TradeSubmissionOrchestrationTest {
 
         verify(financialInstrumentRepository, never()).findById(any());
         verify(marketQuoteRepository, never())
-                .findFirstByInstrumentIdOrderByObservedAtDesc(any());
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(any());
         verify(complianceEvaluationService, never())
                 .evaluate(any(), any());
         verify(portfolioHoldingRepository, never())
@@ -239,7 +239,7 @@ class TradeSubmissionOrchestrationTest {
         stubNewTrade(command);
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.empty());
 
         assertRejected(command, "MARKET_QUOTE_MISSING");
@@ -253,7 +253,7 @@ class TradeSubmissionOrchestrationTest {
         Instant asOf = Instant.parse("2025-06-15T10:00:00Z");
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         INSTRUMENT_ID,
                         asOf
                 ))
@@ -269,13 +269,13 @@ class TradeSubmissionOrchestrationTest {
         assertThat(result.order().updatedAt()).isEqualTo(asOf);
 
         verify(marketQuoteRepository)
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         INSTRUMENT_ID,
                         asOf
                 );
 
         verify(marketQuoteRepository, never())
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID);
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID);
 
         verify(complianceEvaluationService, never())
                 .evaluate(any(), any());
@@ -293,7 +293,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         assertRejected(command, "FUTURE_MARKET_QUOTE");
@@ -311,7 +311,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         assertRejected(command, "ASK_PRICE_MISSING");
@@ -329,7 +329,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         assertRejected(command, "BID_PRICE_MISSING");
@@ -347,7 +347,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         assertRejected(command, "BUY_LIMIT_NOT_MET");
@@ -365,7 +365,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         assertRejected(command, "SELL_LIMIT_NOT_MET");
@@ -383,7 +383,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         UUID decisionId = UUID.randomUUID();
@@ -458,7 +458,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         ComplianceDecision decision = new ComplianceDecision(
@@ -543,7 +543,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         INSTRUMENT_ID,
                         asOf
                 ))
@@ -572,13 +572,13 @@ class TradeSubmissionOrchestrationTest {
         assertThat(result.execution().quoteId()).isEqualTo(quote.getId());
 
         verify(marketQuoteRepository)
-                .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                         INSTRUMENT_ID,
                         asOf
                 );
 
         verify(marketQuoteRepository, never())
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID);
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID);
 
         verify(complianceEvaluationService)
                 .evaluate(any(), any(), org.mockito.ArgumentMatchers.eq(asOf));
@@ -608,7 +608,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         PortfolioHoldingEntity existingHolding =
@@ -695,7 +695,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         PortfolioHoldingEntity holding =
@@ -791,7 +791,7 @@ class TradeSubmissionOrchestrationTest {
         );
 
         when(marketQuoteRepository
-                .findFirstByInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
+                .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(INSTRUMENT_ID))
                 .thenReturn(Optional.of(quote));
 
         PortfolioHoldingEntity holding =

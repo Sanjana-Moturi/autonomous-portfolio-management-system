@@ -189,13 +189,13 @@ if (simulationRunId != null) {
             .orElse(null);
 } else if (asOf == null) {
     quote = marketQuoteRepository
-            .findFirstByInstrumentIdOrderByObservedAtDesc(
+            .findFirstBySimulationRunIdIsNullAndInstrumentIdOrderByObservedAtDesc(
                     command.instrumentId()
             )
             .orElse(null);
 } else {
     quote = marketQuoteRepository
-            .findFirstByInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
+            .findFirstBySimulationRunIdIsNullAndInstrumentIdAndObservedAtLessThanEqualOrderByObservedAtDesc(
                     command.instrumentId(),
                     asOf
             )
