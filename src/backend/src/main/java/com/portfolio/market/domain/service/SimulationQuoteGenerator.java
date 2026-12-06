@@ -22,7 +22,7 @@ import java.util.UUID;
  * interest are expressed in percent of par, matching valuation and settlement.
  * Accrued interest uses actual days within the coupon period (a simplification
  * that ignores the instrument's day-count convention). Quotes are generated
- * for every calendar day.
+ * for every calendar day. A seed-derived stress episode (rate shift plus rating-scaled yield widening) is overlaid on fixed calendar dates.
  */
 public class SimulationQuoteGenerator {
 
@@ -124,6 +124,11 @@ public class SimulationQuoteGenerator {
                 + amp2 * Math.sin(2 * Math.PI * day / period2 + phase2)
                 + noise;
 
+        Regime regime = regime(seed, date);
+        double sensitivity = creditSensitivity(instrument.getCreditRating().getCode());
+        value += regime.intensity()
+                * (regime.rateShiftPercent() + sensitivity * regime.spreadMultiplier());
+
         return Math.max(MIN_YIELD_PERCENT, value);
     }
 
@@ -135,6 +140,35 @@ public class SimulationQuoteGenerator {
             h *= 0x100000001b3L;
         }
         return h;
+    }
+    private record Regime(double intensity, double rateShiftPercent, double spreadMultiplier) {}
+
+    /** Seed-derived stress episode on fixed calendar dates: ramp, plateau, recovery. */
+    private static Regime regime(long seed, LocalDate date) {
+        SplittableRandom r = new SplittableRandom(mix(seed ^ 0x5EED5EEDL));
+        LocalDate start = LocalDate.of(2026, 6, 1).plusDays(r.nextInt(120));
+        int ramp = 20 + r.nextInt(20);
+        int plateau = 60 + r.nextInt(60);
+        int recovery = 90 + r.nextInt(60);
+        double rateShift = 1.0 + r.nextDouble();
+        double spreadMultiplier = 1.0 + r.nextDouble();
+
+        long d = ChronoUnit.DAYS.between(start, date);
+        double intensity;
+        if (d < 0) intensity = 0.0;
+        else if (d < ramp) intensity = (double) d / ramp;
+        else if (d < ramp + plateau) intensity = 1.0;
+        else if (d < ramp + plateau + recovery) intensity = 1.0 - (double) (d - ramp - plateau) / recovery;
+        else intensity = 0.0;
+        return new Regime(intensity, rateShift, spreadMultiplier);
+    }
+
+    private static double creditSensitivity(String ratingCode) {
+        if (ratingCode.startsWith("AAA")) return 0.0;
+        if (ratingCode.startsWith("AA")) return 0.15;
+        if (ratingCode.startsWith("A")) return 0.40;
+        if (ratingCode.startsWith("BBB")) return 0.90;
+        return 1.50;
     }
     private static double halfSpread(String ratingCode) {
         if (ratingCode.startsWith("AAA")) return 0.10;
