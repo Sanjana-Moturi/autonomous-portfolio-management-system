@@ -12,6 +12,8 @@ public interface PortfolioHoldingRepository
 
     List<PortfolioHoldingEntity> findAllByPortfolioIdOrderByCreatedAtDesc(UUID portfolioId);
 
+    List<PortfolioHoldingEntity> findAllByInstrumentId(UUID instrumentId);
+
     Optional<PortfolioHoldingEntity> findByPortfolioIdAndInstrumentId(
             UUID portfolioId,
             UUID instrumentId
